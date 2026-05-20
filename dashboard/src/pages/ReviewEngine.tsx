@@ -137,6 +137,8 @@ const SuggestionCard = ({ suggestion, taskId }: { suggestion: any; taskId?: stri
 
 const ReviewEngine = () => {
   const [diffInput, setDiffInput] = useState('')
+  const [baseSha, setBaseSha] = useState('')
+  const [headSha, setHeadSha] = useState('')
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
   const [timeoutReached, setTimeoutReached] = useState(false)
   const [fallbackDetected, setFallbackDetected] = useState(false)
@@ -195,7 +197,11 @@ const ReviewEngine = () => {
     if (isDiffFormat(diffInput)) {
       // ── Diff mode: async via Celery/fallback ──
       submitDiffMutation.mutate(
-        { diff: diffInput },
+        { 
+          diff: diffInput,
+          base_sha: baseSha.trim() || undefined,
+          head_sha: headSha.trim() || undefined
+        },
         {
           onSuccess: (data: any) => {
             setActiveTaskId(data.task_id)
@@ -279,6 +285,33 @@ const ReviewEngine = () => {
               onChange={(e) => setDiffInput(e.target.value)}
               disabled={isAnalyzing}
             />
+            
+            {detectedMode === 'diff' && (
+              <div className="flex gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                <div className="flex-1 space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Base Commit SHA (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 5d8a9b2"
+                    className="w-full bg-background border border-input rounded-md px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-ring"
+                    value={baseSha}
+                    onChange={(e) => setBaseSha(e.target.value)}
+                    disabled={isAnalyzing}
+                  />
+                </div>
+                <div className="flex-1 space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Head Commit SHA (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. a1b2c3d"
+                    className="w-full bg-background border border-input rounded-md px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-ring"
+                    value={headSha}
+                    onChange={(e) => setHeadSha(e.target.value)}
+                    disabled={isAnalyzing}
+                  />
+                </div>
+              </div>
+            )}
             <button
               type="submit"
               disabled={isAnalyzing || !diffInput.trim()}

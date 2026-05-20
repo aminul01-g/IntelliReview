@@ -15,7 +15,7 @@ export function AdminHealthDashboard() {
       setLoading(true);
       setError('');
       try {
-        const { data } = await api.get('/health');
+        const { data } = await api.get('/history/health');
         setHealth(data);
       } catch (e: any) {
         setError(e.response?.data?.detail || e.message || 'Failed to fetch health status');

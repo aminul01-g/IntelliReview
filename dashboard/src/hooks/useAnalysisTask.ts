@@ -51,7 +51,7 @@ export function guessLanguage(code: string, filename?: string): string {
 
 export function useSubmitDiffAnalysis() {
   return useMutation({
-    mutationFn: async (payload: { diff: string }) => {
+    mutationFn: async (payload: { diff: string; base_sha?: string; head_sha?: string }) => {
       const response = await api.post<{ task_id: string }>('/analysis/diff-review', payload);
       return response.data;
     }
@@ -90,7 +90,7 @@ export function useSubmitSnippetAnalysis() {
 
 export function useSubmitAnalysis() {
   return useMutation({
-    mutationFn: async (payload: { diff: string }) => {
+    mutationFn: async (payload: { diff: string; base_sha?: string; head_sha?: string }) => {
       const response = await api.post<{ task_id: string }>('/analysis/diff-review', payload);
       return response.data;
     }

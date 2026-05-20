@@ -1,0 +1,373 @@
+IntelliReview – Complete Expectation Document
+System Vision
+IntelliReview is an enterprise‑grade AI code review platform that acts as a quality gate between AI‑generated code (from Copilot, Cursor, etc.) and deployment. It combines deterministic static analysis with multi‑agent AI reasoning to catch security vulnerabilities, technical debt, and architectural violations that traditional linters miss.
+
+The system learns from developer feedback, tracks technical debt over time, and integrates seamlessly into existing workflows (GitHub PRs, VS Code, CLI).
+
+Module‑by‑Module Expectations
+1. Dashboard (/dashboard)
+Purpose: Executive summary of code quality health across all projects.
+
+Expected behavior:
+
+Metric Cards (4–6 cards):
+
+Health Score (0–100) – weighted average of passing checks.
+
+Tech Debt Ratio (TDR) – percentage of effort needed to fix issues relative to total lines.
+
+Total Issues Found – across all analyses (last 30 days).
+
+Active Projects – number of projects analyzed in the last 7 days.
+
+Queue Pending – number of Celery tasks waiting (if Redis connected).
+
+LLM API Status – green/yellow/red based on recent error rate.
+
+Trend Chart (Recharts line chart):
+
+Health Score over time (7/30/90 days).
+
+TDR over time.
+
+Click to drill down to Scan History.
+
+Quick Actions buttons:
+
+“New Analysis” → Review Engine (snippet mode).
+
+“Upload Project” → Upload Project page.
+
+“View All History” → Scan History.
+
+Recent Analyses list (last 5 analyses, with links).
+
+Real‑time updates (if WebSocket enabled): live queue count, ongoing analysis progress.
+
+Dark/Light theme toggle (persisted).
+
+API dependencies: /metrics/user, /metrics/team, /metrics/trends, /queue_status/status, /analysis/history?limit=5.
+
+2. My Projects (/projects)
+Purpose: Administrative hub to manage projects and their analysis plans.
+
+Expected behavior:
+
+Project grid/list with:
+
+Name, description, repository URL (optional).
+
+Last analysis date, number of analyses.
+
+Actions: Edit, Delete, View Analyses (redirect to Scan History filtered by project).
+
+Create Project modal/form:
+
+Name (required), description.
+
+Repository URL (optional, for webhook integration).
+
+Analysis Plan (Markdown editor) – defines custom review rules, severity overrides, and context for AI agents.
+
+Example: “For project X, consider any use of std::vector as high complexity.”
+
+Custom rules can be uploaded as YAML (or linked to Rules Studio).
+
+Edit Project – same fields, plus ability to regenerate API key for CI/CD integration.
+
+Delete Project – soft delete (archive) with audit log entry.
+
+Integration with GitHub (optional): if repo URL provided, webhook automatically registered.
+
+API endpoints: CRUD on /api/v1/analysis/projects, plus /api/v1/analysis/projects/{id}/analysis-plan.
+
+3. Upload Project (/upload)
+Purpose: Batch analysis of a full codebase (folder upload) for offline or initial assessment.
+
+Expected behavior:
+
+Folder upload (using webkitdirectory attribute).
+
+User selects a local folder → all files are recursively zipped or streamed.
+
+Progress display:
+
+Upload progress (bytes sent).
+
+Processing status: “Queued”, “Analyzing (file X/Y)”, “Complete”.
+
+Polling mechanism (every 2 seconds) to check analysis status via status endpoint.
+
+Fallback: If Redis/Celery unavailable, use FastAPI BackgroundTasks (synchronous but still async from user perspective).
+
+On completion:
+
+Show success notification.
+
+Redirect to Scan History with the new analysis record highlighted.
+
+Option to view report immediately.
+
+Error handling:
+
+If upload fails → clear error message with retry option.
+
+If analysis times out (>30 minutes) → mark as failed with log download.
+
+API: POST /api/v1/analysis/upload → returns analysis_id, then GET /api/v1/analysis/upload/status/{analysis_id}.
+
+4. Review Engine (/review)
+Purpose: Real‑time analysis of code snippets or git diffs.
+
+Expected behavior:
+
+4.1 Dual‑mode input
+Snippet mode:
+
+Code editor (Monaco) with language selection (auto‑detection).
+
+“Run Security Analysis” button.
+
+Diff mode:
+
+Paste unified diff (git diff format).
+
+Optional base and head commit SHAs.
+
+“Analyze Diff” button.
+
+4.2 Analysis pipeline (snippet)
+Deterministic layer:
+
+AST parsing (Python, JS, Java, C++).
+
+Complexity (Radon), duplication detection.
+
+Security scanning (Bandit, custom regex patterns).
+
+AI layer:
+
+Multi‑agent orchestration (Security, Performance, Style) using LangGraph.
+
+Each agent returns findings with severity and suggestion.
+
+Severity orchestrator:
+
+Combines deterministic and AI findings.
+
+Applies project‑specific config overrides (.intellireview.yml).
+
+Demotes rules that are frequently rejected by the user (learning loop).
+
+Boosts issues with dataflow traces or DESIGN.md violations.
+
+4.3 Results display
+Verdict badge (Critical / High / Medium / Low / Info) at top.
+
+Suggestion cards – one per finding:
+
+Severity color, rule name, line number (if available).
+
+Explanation (text).
+
+Suggested fix (code snippet or plain language).
+
+Action buttons:
+
+Accept Suggestion → records positive feedback, increases rule weight.
+
+Reject Suggestion → records negative feedback, decreases rule weight, triggers learning loop after threshold.
+
+Request Better Fix → calls LLM again to generate an alternative suggestion.
+
+Ignore Pattern → silences this rule for the current project (adds to project ignore list).
+
+Feedback telemetry updates rule_telemetry and suggestion_feedback tables.
+
+Export options for the analysis result (Markdown, JSON).
+
+4.4 Diff mode specifics
+Focuses only on changed lines (using diff parser).
+
+Calculates Tech Debt Ratio delta (impact of this change).
+
+Returns result as a PR comment format (if webhook, otherwise displayed in UI).
+
+API: POST /api/v1/analysis/analyze (snippet), POST /api/v1/analysis/diff-review (diff).
+
+5. Rules Studio (/rules-studio)
+Purpose: Create, test, and save custom YAML rules without redeploying.
+
+Expected behavior:
+
+Dual‑pane Monaco editors:
+
+Left: YAML rule definition.
+
+Right: Test code snippet (language selectable).
+
+Rule YAML schema:
+
+yaml
+id: no-std-namespace
+name: "Avoid 'using namespace std'"
+severity: medium
+languages: [cpp]
+pattern: "using namespace std;"
+message: "Pollutes global namespace, can cause name collisions."
+suggestion: "Use std:: prefix explicitly or pull only needed names."
+“Run Evaluation” button:
+
+Backend parses YAML, evaluates pattern against test code using AST or regex (depending on rule type).
+
+Displays which lines matched, and a pass/fail indicator.
+
+“Save Rule” button:
+
+Saves rule to the selected project’s custom rule set (file or DB).
+
+Immediately active for future analyses (no restart required).
+
+Rule library (optional): list of pre‑existing rules that can be copied.
+
+Validation of YAML syntax before saving.
+
+API: POST /api/v1/analysis/custom-rules (save/update), POST /api/v1/analysis/evaluate-rule (test).
+
+6. Metrics (/metrics)
+Purpose: Team‑wide quality analytics and tech debt tracking.
+
+Expected behavior:
+
+Severity distribution (bar chart): Count of issues per severity (Critical, High, Medium, Low) across all analyses in the team/selected time range.
+
+Language usage (pie chart): Distribution of code submissions by language.
+
+Tech Debt breakdown (table):
+
+Project name, total estimated fix time (hours), number of issues, TDR (%).
+
+Weighting: Critical = 60 min, High = 30 min, Medium = 15 min, Low = 5 min.
+
+Time range filter: Last 7 days, 30 days, 90 days, custom.
+
+Team member filter (if teams are implemented).
+
+Project filter (dropdown).
+
+Export to CSV / JSON.
+
+Refresh button (real‑time data from DB).
+
+API: GET /api/v1/metrics/team, GET /api/v1/metrics/user, GET /api/v1/metrics/trends.
+
+7. Research (/research)
+Purpose: AI experimentation – tuning, pattern discovery, and heatmap visualization.
+
+Expected behavior:
+
+7.1 Threshold Sweep
+Select a rule (e.g., “SQL injection detection”).
+
+Slider adjusts precision/recall trade‑off.
+
+Live chart shows projected false positives vs. true positives.
+
+“Apply” button sets new threshold for that rule (stored in project config).
+
+7.2 Tech Debt Heatmap
+Grid of files (rows) vs. issue categories (columns).
+
+Color intensity = debt effort (red = high).
+
+Click on a cell to see list of issues in that file/category.
+
+Time‑based animation (if historical data available).
+
+7.3 Pattern Learner (Deduced Rules)
+Shows recently “discovered” patterns from user feedback:
+
+“Users rejected suggestion X 8 times → auto‑generated config: lower severity of rule Y.”
+
+“Users accepted pattern Z 90% of the time → promote to default rule.”
+
+Option to apply the deduced rule or dismiss.
+
+7.4 Hypothesis Fix
+Input a problem description (e.g., “performance regression in database queries”).
+
+Click “Hypothesize Fix” → POST /api/v1/research/hypothesize-fix.
+
+LLM returns a step‑by‑step architectural fix with code examples.
+
+Output displayed as Markdown with copy button.
+
+API: Endpoints: /research/threshold-sweep, /research/tech-debt-heatmap, /research/pattern-analysis, /research/ablation-study, /research/hypothesize-fix.
+
+8. Scan History (/history)
+Purpose: Archive of past analyses with search, drill‑down, and export.
+
+Expected behavior:
+
+Table (TanStack Table) with columns:
+
+Date & time, Project name, Lines analyzed, Issues found, Tech Debt Ratio, Status (completed/failed).
+
+Expandable rows – click to expand and see:
+
+Full list of suggestions (severity, message, accepted/rejected status).
+
+Verdict badge.
+
+Link to view original code (if stored).
+
+Search – free text across code snippets, issue messages.
+
+Filters – by project, date range, severity threshold, status.
+
+Sorting – by date, issues count, TDR.
+
+Pagination (server‑side).
+
+Export – button to export current filtered list as Markdown (human‑readable) or JSON (machine‑readable).
+
+Delete – delete an analysis record (with audit log).
+
+Re‑run – re‑execute the same analysis (useful for regression testing after rule changes).
+
+API: GET /api/v1/analysis/history?limit=...&offset=...&project_id=..., GET /api/v1/analysis/history/{id}.
+
+9. Profile (/profile)
+Purpose: User account settings and personal impact metrics.
+
+Expected behavior:
+
+9.1 Account Security
+Change password (current + new).
+
+API Keys – generate/revoke keys for CLI or CI integration.
+
+OAuth connections (GitHub, GitLab) – link/unlink.
+
+Two‑factor authentication (optional, enterprise).
+
+9.2 Review Impact
+Area chart – number of issues caught per day/week (based on user’s own analyses).
+
+Total lines reviewed – sum of lines from all analyses owned by the user.
+
+Top rules triggered – bar chart of most frequent rule violations for this user.
+
+9.3 Preferences
+Theme (dark/light/system).
+
+Email notifications: “Analysis complete”, “New PR comments”, “Weekly digest”.
+
+Default project (pre‑selected in Review Engine).
+
+9.4 Usage statistics
+AI credits (if using paid LLM APIs) – remaining, usage history.
+
+Storage used – for uploaded projects.
+
+API: GET /api/v1/auth/me, PUT /api/v1/auth/me, POST /api/v1/auth/api-keys, etc

@@ -91,7 +91,7 @@ SKIP_PATTERNS = {
     'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml',
 }
 
-async def _process_upload_async(self, task_id: str, user_id: int):
+async def _process_upload_async(self, task_id: str, user_id: int, project_id: int = None):
     """Core async processing loop wrapped by Celery."""
     task_dir = os.path.join("scratch", "uploads", task_id)
     self.update_state(state='INITIALIZING', meta={'status': 'Bootstrapping multi-agent session...'})
@@ -176,16 +176,19 @@ async def _process_upload_async(self, task_id: str, user_id: int):
     db = SessionLocal()
     project_record = None
     try:
-        folder_hash = hashlib.sha256(("".join(dir_tree_list)).encode()).hexdigest()
-        project_record = Project(
-            user_id=user_id,
-            name=project_name,
-            folder_hash=folder_hash,
-            plan_md=plan_md
-        )
-        db.add(project_record)
-        db.commit()
-        db.refresh(project_record)
+        if project_id:
+            project_record = db.query(Project).filter(Project.id == project_id).first()
+        else:
+            folder_hash = hashlib.sha256(("".join(dir_tree_list)).encode()).hexdigest()
+            project_record = Project(
+                user_id=user_id,
+                name=project_name,
+                folder_hash=folder_hash,
+                plan_md=plan_md
+            )
+            db.add(project_record)
+            db.commit()
+            db.refresh(project_record)
     except Exception as e:
         logger.error(f"Failed to create project record: {e}")
         db.rollback()
@@ -376,13 +379,13 @@ async def _process_upload_async(self, task_id: str, user_id: int):
 
 
 @celery_app.task(bind=True, max_retries=5, default_retry_delay=2)
-def process_upload_task(self, task_id: str, user_id: int):
+def process_upload_task(self, task_id: str, user_id: int, project_id: int = None):
     """
     Synchronous Celery task wrapper that runs the async upload processing logic.
     Retries up to 5 times with full-jitter exponential backoff on transient LLM errors.
     """
     try:
-        return asyncio.run(_process_upload_async(self, task_id, user_id))
+        return asyncio.run(_process_upload_async(self, task_id, user_id, project_id))
     except Exception as exc:
         if _is_retriable(exc):
             countdown = _backoff_countdown(self.request.retries + 1)

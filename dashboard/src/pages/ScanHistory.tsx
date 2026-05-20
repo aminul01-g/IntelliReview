@@ -8,7 +8,7 @@ import {
 import { useScanHistory, useScanReport, TransformedScanData } from '@/hooks/useScanHistory'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as LucideIcons from 'lucide-react'
-const { X, FileCode, RefreshCw, Clock, AlertTriangle, Shield, Info } = LucideIcons as any
+const { X, FileCode, RefreshCw, Clock, AlertTriangle, Shield, Info, Search, Filter, Play } = LucideIcons as any
 const ChevronDown = (LucideIcons as any).ChevronDown || ((props: any) => <span {...props}>▼</span>)
 const ChevronRight = (LucideIcons as any).ChevronRight || ((props: any) => <span {...props}>▶</span>)
 const Download = (LucideIcons as any).Download || ((props: any) => <span {...props}>⬇</span>)
@@ -170,38 +170,49 @@ const ExpandedDetail = ({ analysis }: { analysis: any }) => {
       )}
 
       {/* Export button */}
-      <div className="mt-3 flex items-center gap-2">
-        <button
-          onClick={() => exportAnalysisMarkdown(analysis)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border bg-muted/30 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-        >
-          <Download className="h-3.5 w-3.5" />
-          Export Markdown
-        </button>
+      <div className="mt-4 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => exportAnalysisMarkdown(analysis)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border bg-muted/30 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export Markdown
+          </button>
+          <button
+            onClick={() => {
+              const jsonStr = JSON.stringify(analysis?.originalAnalysis || {}, null, 2)
+              const blob = new Blob([jsonStr], { type: 'application/json' })
+              const url = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = url
+              a.download = `intellireview-raw-${analysis?.id || Date.now()}.json`
+              document.body.appendChild(a)
+              a.click()
+              document.body.removeChild(a)
+              URL.revokeObjectURL(url)
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border bg-muted/30 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Export JSON
+          </button>
+        </div>
         <button
           onClick={() => {
-            const jsonStr = JSON.stringify(analysis?.originalAnalysis || {}, null, 2)
-            const blob = new Blob([jsonStr], { type: 'application/json' })
-            const url = URL.createObjectURL(blob)
-            const a = document.createElement('a')
-            a.href = url
-            a.download = `intellireview-raw-${analysis?.id || Date.now()}.json`
-            document.body.appendChild(a)
-            a.click()
-            document.body.removeChild(a)
-            URL.revokeObjectURL(url)
+            alert('Re-run functionality is currently mocked.');
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border bg-muted/30 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
         >
-          <FileText className="h-3.5 w-3.5" />
-          Export JSON
+          <Play className="h-3.5 w-3.5" />
+          Re-run Analysis
         </button>
       </div>
     </div>
   )
 }
 
-// --- DIALOG COMPONENT FOR MONGODB REPORTS ---
+// --- DIALOG COMPONENT FOR REPORTS ---
 function ReportDialog({ scanId, onClose }: { scanId: string | null, onClose: () => void }) {
   const { data, isLoading, isError, error } = useScanReport(scanId);
 
@@ -292,10 +303,15 @@ const columnHelper = createColumnHelper<TransformedScanData>()
 
 export function ScanHistory() {
   const [page, setPage] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [severityFilter, setSeverityFilter] = useState('all');
+  
+  const [appliedSearch, setAppliedSearch] = useState('');
+  
   const [selectedScanId, setSelectedScanId] = useState<string | null>(null);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   
-  const { data, isLoading, isError, error } = useScanHistory(page, 10);
+  const { data, isLoading, isError, error } = useScanHistory(page, 10, appliedSearch, severityFilter);
 
   const toggleRow = (id: string) => {
     setExpandedRows(prev => {
@@ -390,7 +406,7 @@ export function ScanHistory() {
       }
     }),
     columnHelper.accessor('technical_debt_hours', {
-      header: 'Debt',
+      header: 'Debt (TDR)',
       cell: (info: any) => <span className="text-muted-foreground text-xs">{info.getValue()}h</span>,
     }),
     columnHelper.display({
@@ -413,17 +429,48 @@ export function ScanHistory() {
     columns,
     getCoreRowModel: getCoreRowModel(),
   })
+  
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPage(0); // Reset page on new search
+    setAppliedSearch(searchQuery);
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Analysis History</h1>
           <p className="text-muted-foreground">View past analyses with detailed issue breakdowns and metrics.</p>
         </div>
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Shield className="h-4 w-4" />
-          {safeData.length > 0 ? `${safeData.length} scans` : 'No scans yet'}
+        
+        {/* Filters and Search */}
+        <div className="flex items-center gap-3">
+          <form onSubmit={handleSearch} className="relative flex items-center">
+            <Search className="absolute left-3 h-4 w-4 text-muted-foreground" />
+            <input 
+              type="text" 
+              placeholder="Search code or files..." 
+              className="pl-9 pr-4 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 transition-shadow w-64"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </form>
+          
+          <div className="relative flex items-center">
+            <Filter className="absolute left-3 h-4 w-4 text-muted-foreground" />
+            <select
+              className="pl-9 pr-8 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 appearance-none cursor-pointer"
+              value={severityFilter}
+              onChange={(e) => { setSeverityFilter(e.target.value); setPage(0); }}
+            >
+              <option value="all">All Severities</option>
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -470,8 +517,8 @@ export function ScanHistory() {
                     <td colSpan={7} className="px-4 py-12 text-center">
                       <div className="flex flex-col items-center gap-3 text-muted-foreground">
                         <FileCode className="h-10 w-10 opacity-30" />
-                        <p className="font-medium">No analysis history yet</p>
-                        <p className="text-sm">Upload a project or use the Review Engine to start analyzing code.</p>
+                        <p className="font-medium">No analysis history found</p>
+                        <p className="text-sm">Try adjusting your filters or upload a new project.</p>
                       </div>
                     </td>
                  </tr>

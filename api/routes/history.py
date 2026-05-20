@@ -6,13 +6,13 @@ Provides access to analysis history and aggregation triggers.
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from datetime import datetime
 
 from api.database import get_db
 from api.models.user import User
 from api.models.analysis import Analysis
-from api.schemas.analysis import AnalysisResponse
+from api.schemas.analysis import AnalysisResponse, Issue, Metrics
 from api.auth import get_current_user
 
 router = APIRouter()
@@ -20,7 +20,10 @@ router = APIRouter()
 @router.get("/history", response_model=List[AnalysisResponse])
 async def get_analysis_history(
     limit: int = 20,
-    project_id: int = None,
+    offset: int = 0,
+    project_id: Optional[int] = None,
+    search: Optional[str] = None,
+    severity: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -33,7 +36,35 @@ async def get_analysis_history(
     if project_id is not None:
         query = query.filter(Analysis.project_id == project_id)
 
-    analyses = query.order_by(Analysis.created_at.desc()).limit(limit).all()
+    if search:
+        search_term = f"%{search}%"
+        # Search across file_path, language, and original code
+        query = query.filter(
+            (Analysis.file_path.ilike(search_term)) |
+            (Analysis.language.ilike(search_term)) |
+            (Analysis.original_code.ilike(search_term))
+        )
+
+    # We fetch all matching analyses and then filter by severity if needed
+    # since issues is a JSON column and filtering directly in sqlite/postgres JSON can be complex here
+    analyses_query = query.order_by(Analysis.created_at.desc()).all()
+    
+    # Client-side (Python) filtering for severity since it's inside JSON
+    analyses = []
+    for a in analyses_query:
+        if severity:
+            has_severity = False
+            if a.issues:
+                for issue in a.issues:
+                    if issue.get("severity", "").lower() == severity.lower():
+                        has_severity = True
+                        break
+            if not has_severity:
+                continue
+        analyses.append(a)
+    
+    # Apply pagination manually after filtering
+    analyses = analyses[offset:offset + limit]
 
     results = []
     for a in analyses:

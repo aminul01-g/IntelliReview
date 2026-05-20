@@ -50,7 +50,25 @@ async def get_threshold_sweep(
     Research endpoint to analyze how different sensitivity thresholds
     affect the precision/recall of vulnerability detection.
     """
-    return {"message": "Threshold sweep data simulated", "data": {"precision": [0.9, 0.8, 0.7], "recall": [0.4, 0.6, 0.8]}}
+    sweep_data = []
+    for i in range(21):
+        t = i / 20.0
+        # Simulated precision and recall curves
+        p = 1.0 - (1.0 - t) ** 2
+        r = 1.0 - t ** 2
+        f1 = 2 * p * r / (p + r) if p + r > 0 else 0
+        sweep_data.append({
+            "threshold": t,
+            "precision": p,
+            "recall": r,
+            "f1": f1
+        })
+    return {
+        "message": "Threshold sweep data simulated",
+        "sweep_data": sweep_data,
+        "optimal_threshold": 0.5,
+        "optimal_f1": 0.6667
+    }
 
 @router.get("/ablation-study")
 async def get_ablation_study(

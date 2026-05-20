@@ -1,7 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { Upload, FileText, CheckCircle, AlertCircle, RefreshCw } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+
+interface Project {
+  id: number;
+  name: string;
+}
 
 export function UploadProject() {
   const navigate = useNavigate()
@@ -10,7 +16,16 @@ export function UploadProject() {
   const [isUploading, setIsUploading] = useState(false)
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'success' | 'error'>('idle')
   const [pollMessage, setPollMessage] = useState<string>('')
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('')
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const { data: projectsData, isLoading: isLoadingProjects } = useQuery({
+    queryKey: ['projects'],
+    queryFn: async () => {
+      const res = await api.get('/analysis/projects?limit=100');
+      return res.data as Project[];
+    },
+  });
 
   // Auto-redirect to history after successful upload
   useEffect(() => {
@@ -60,6 +75,9 @@ export function UploadProject() {
         const fileWithPath = new File([file], relativePath, { type: file.type })
         formData.append('files', fileWithPath)
       })
+      if (selectedProjectId) {
+        formData.append('project_id', selectedProjectId)
+      }
 
       const response = await api.post('/analysis/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
@@ -105,6 +123,27 @@ export function UploadProject() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-foreground">Project Upload</h1>
         <p className="text-muted-foreground text-lg mt-1">Upload a directory or multiple logic files to run a comprehensive multi-agent architectural scan.</p>
+      </div>
+
+      <div className="bg-card border border-border rounded-xl p-6 shadow-sm space-y-4">
+        <label className="text-sm font-medium flex items-center gap-2">
+          <FileText className="h-4 w-4" /> Link to Existing Project (Optional)
+        </label>
+        {isLoadingProjects ? (
+          <div className="h-10 w-full bg-muted animate-pulse rounded-md"></div>
+        ) : (
+          <select 
+            value={selectedProjectId} 
+            onChange={(e) => setSelectedProjectId(e.target.value)}
+            disabled={isUploading}
+            className="w-full h-10 px-3 py-2 bg-background border border-input rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+          >
+            <option value="">Create a new project automatically based on folder name</option>
+            {projectsData?.map((p: any) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        )}
       </div>
 
       <div 

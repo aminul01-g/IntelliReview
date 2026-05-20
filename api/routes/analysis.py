@@ -128,7 +128,13 @@ async def analyze_code(
         
         # Combine all issues
         ai_patterns = ai_pattern_detector.detect(request.code, request.file_path or "unknown", request.language)
-        all_issues = antipatterns + security_issues + quality_issues + ai_patterns + custom_rule_issues
+        
+        all_issues = []
+        if isinstance(antipatterns, list): all_issues.extend(antipatterns)
+        if isinstance(security_issues, list): all_issues.extend(security_issues)
+        if isinstance(quality_issues, list): all_issues.extend(quality_issues)
+        if isinstance(ai_patterns, list): all_issues.extend(ai_patterns)
+        if isinstance(custom_rule_issues, list): all_issues.extend(custom_rule_issues)
         
         # Add duplication issues
         for dup in duplicates:
@@ -255,7 +261,9 @@ async def analyze_code(
             if not issue.get("id"):
                 issue["id"] = _generate_issue_id(issue)
 
-        # Update analysis record
+        if not isinstance(metrics_data, dict):
+            metrics_data = {}
+            
         metrics_dict = {
             "lines_of_code": metrics_data.get("lines_of_code", len(request.code.split('\n'))),
             "complexity": metrics_data.get("average_complexity"),
@@ -264,8 +272,9 @@ async def analyze_code(
             "cognitive_complexity": metrics_data.get("cognitive_complexity")
         }
 
+        from datetime import timezone
         analysis.status = "SUCCESS"
-        analysis.completed_at = datetime.utcnow()
+        analysis.completed_at = datetime.now(timezone.utc)
         analysis.issues = enhanced_issues
         analysis.metrics = metrics_dict
         analysis.processing_time = round(time.time() - start_time, 2)
@@ -354,10 +363,45 @@ async def get_projects_history(
         {
             "id": p.id,
             "name": p.name,
+            "description": p.description,
+            "repository_url": p.repository_url,
             "plan_md": p.plan_md,
             "created_at": p.created_at
         } for p in projects
     ]
+
+class ProjectCreateRequest(BaseModel):
+    name: str
+    description: Optional[str] = None
+    repository_url: Optional[str] = None
+    plan_md: Optional[str] = None
+
+@router.post("/projects")
+async def create_project(
+    request: ProjectCreateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Create a new project container."""
+    project = Project(
+        user_id=current_user.id,
+        name=request.name,
+        description=request.description,
+        repository_url=request.repository_url,
+        plan_md=request.plan_md
+    )
+    db.add(project)
+    db.commit()
+    db.refresh(project)
+
+    return {
+        "id": project.id,
+        "name": project.name,
+        "description": project.description,
+        "repository_url": project.repository_url,
+        "plan_md": project.plan_md,
+        "created_at": project.created_at
+    }
 
 @router.delete("/projects/{project_id}")
 async def delete_project(
@@ -383,6 +427,9 @@ async def delete_project(
     return {"message": f"Project {project.name} deleted successfully"}
 
 class ProjectUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    repository_url: Optional[str] = None
     plan_md: Optional[str] = None
 
 @router.patch("/projects/{project_id}")
@@ -406,12 +453,21 @@ async def update_project_plan(
 
     if request.plan_md is not None:
         project.plan_md = request.plan_md
-        db.commit()
-        db.refresh(project)
+    if request.name is not None:
+        project.name = request.name
+    if request.description is not None:
+        project.description = request.description
+    if request.repository_url is not None:
+        project.repository_url = request.repository_url
+
+    db.commit()
+    db.refresh(project)
 
     return {
         "id": project.id,
         "name": project.name,
+        "description": project.description,
+        "repository_url": project.repository_url,
         "plan_md": project.plan_md,
         "created_at": project.created_at
     }
@@ -492,6 +548,9 @@ async def analyze_uploaded_files(
     try:
         form_data = await request.form()
         files = form_data.getlist("files")
+        project_id = form_data.get("project_id")
+        if project_id:
+            project_id = int(project_id)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to parse multipart form data: {str(e)}")
         
@@ -509,7 +568,7 @@ async def analyze_uploaded_files(
             
     # Step 1: Attempt Celery enqueue
     try:
-        task = process_upload_task.apply_async(args=[task_id, current_user.id], task_id=task_id)
+        task = process_upload_task.apply_async(args=[task_id, current_user.id, project_id], task_id=task_id)
         return {"task_id": task.id, "status": "processing"}
     except Exception as e:
         logger.warning(f"Celery enqueue failed, falling back to local BackgroundTasks: {e}")
@@ -517,7 +576,7 @@ async def analyze_uploaded_files(
     # Step 2: Fallback to local background task execution
     local_task_states[task_id] = {"status": "PENDING", "info": "Queued for local processing...", "timestamp": time.time()}
     
-    async def fallback_worker(tid: str, uid: int):
+    async def fallback_worker(tid: str, uid: int, pid: int = None):
         class DummyTask:
             def update_state(self, state, meta=None):
                 local_task_states[tid]["status"] = state
@@ -525,7 +584,7 @@ async def analyze_uploaded_files(
                     local_task_states[tid]["info"] = meta['status']
                     
         try:
-            res = await _process_upload_async(DummyTask(), tid, uid)
+            res = await _process_upload_async(DummyTask(), tid, uid, pid)
             local_task_states[tid]["status"] = "SUCCESS"
             local_task_states[tid]["result"] = res
             local_task_states[tid]["timestamp"] = time.time()
@@ -536,7 +595,7 @@ async def analyze_uploaded_files(
             local_task_states[tid]["timestamp"] = time.time()
             
     # Execute immediately in background, returning task_id to frontend
-    background_tasks.add_task(fallback_worker, task_id, current_user.id)
+    background_tasks.add_task(fallback_worker, task_id, current_user.id, project_id)
     
     return {"task_id": task_id, "status": "processing", "fallback": True}
 
@@ -588,6 +647,8 @@ from pydantic import BaseModel
 class DiffReviewRequest(BaseModel):
     diff: str  # Unified diff text (output of `git diff`)
     context_lines: int = 3  # Extra context lines around changes
+    base_sha: Optional[str] = None
+    head_sha: Optional[str] = None
 
 def _parse_unified_diff(diff_text: str) -> List[dict]:
     """Parse a unified diff into a list of changed file entries."""

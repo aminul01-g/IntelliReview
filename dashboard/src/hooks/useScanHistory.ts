@@ -24,13 +24,20 @@ export interface TransformedScanData {
   originalAnalysis?: ScanMetadata;
 }
 
-export function useScanHistory(page: number, limit: number) {
+export function useScanHistory(page: number, limit: number, search?: string, severity?: string) {
   return useQuery({
-    queryKey: ['scanHistory', page, limit],
+    queryKey: ['scanHistory', page, limit, search, severity],
     queryFn: async () => {
       try {
+        const params = new URLSearchParams({
+          limit: limit.toString(),
+          offset: (page * limit).toString()
+        });
+        if (search) params.append('search', search);
+        if (severity && severity !== 'all') params.append('severity', severity);
+
         // Backend returns List[AnalysisResponse], transform to expected format
-        const response = await api.get<ScanMetadata[]>(`/analysis/history?limit=${limit * (page + 1)}`);
+        const response = await api.get<ScanMetadata[]>(`/analysis/history?${params.toString()}`);
         const data = response.data;
         
         if (!data || data.length === 0) {
@@ -38,7 +45,7 @@ export function useScanHistory(page: number, limit: number) {
         }
         
         // Transform to expected format
-        const transformedData: TransformedScanData[] = data.slice(page * limit, (page + 1) * limit).map((item: any) => ({
+        const transformedData: TransformedScanData[] = data.map((item: any) => ({
           id: item.analysis_id?.toString?.() || item.id?.toString?.() || 'unknown',
           project_name: item.file_path || item.language || 'Unknown Project',
           date: item.analyzed_at ? new Date(item.analyzed_at).toLocaleDateString() : new Date().toLocaleDateString(),

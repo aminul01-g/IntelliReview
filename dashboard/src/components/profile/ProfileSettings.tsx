@@ -1,17 +1,24 @@
 import React, { useState } from 'react';
-import { User, Shield, Key, BarChart3, Activity, Github, Settings, CheckCircle } from 'lucide-react';
+import { User, Shield, Key, BarChart3, Activity, Github, Settings, CheckCircle, Bell, LayoutDashboard, RefreshCw } from 'lucide-react';
 import * as LucideAll from 'lucide-react';
 const Copy = (LucideAll as any).Copy || ((props: any) => <span {...props}>📋</span>);
 const Check = (LucideAll as any).Check || ((props: any) => <span {...props}>✓</span>);
+const Trash2 = (LucideAll as any).Trash2 || ((props: any) => <span {...props}>🗑️</span>);
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
+import { useTheme } from '@/contexts/ThemeContext';
 
 export const ProfileSettings = () => {
   const { user: authUser } = useAuth() as any;
+  const { theme, toggleTheme } = useTheme() as any;
   const [activeTab, setActiveTab] = useState('account');
-  const [apiKey, setApiKey] = useState('ir_k29f8a...3j91');
+  const [apiKeys, setApiKeys] = useState([
+    { id: '1', name: 'CLI Access Token', key: 'ir_k29f8a...3j91', created_at: 'Oct 24, 2026' }
+  ]);
+  const [isGeneratingKey, setIsGeneratingKey] = useState(false);
+  const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
 
   // Fetch current user info
   const { data: currentUser, isLoading: loadingCurrentUser } = useQuery({
@@ -61,6 +68,14 @@ export const ProfileSettings = () => {
     }
   });
 
+  const { data: projectsData } = useQuery({
+    queryKey: ['projects'],
+    queryFn: async () => {
+      const res = await api.get('/analysis/projects?limit=50');
+      return res.data;
+    }
+  });
+
   // Build real impact data from analysis history
   const impactData = React.useMemo(() => {
     if (!analysisHistory || !Array.isArray(analysisHistory) || analysisHistory.length === 0) {
@@ -89,12 +104,24 @@ export const ProfileSettings = () => {
     return analysisHistory.reduce((sum: number, a: any) => sum + (a.metrics?.lines_of_code || 0), 0);
   }, [analysisHistory]);
 
-  const [copied, setCopied] = useState(false);
-  const handleCopyKey = () => {
-    navigator.clipboard.writeText(apiKey).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+  const handleCopyKey = (keyStr: string, id: string) => {
+    navigator.clipboard.writeText(keyStr).then(() => {
+      setCopiedKeyId(id);
+      setTimeout(() => setCopiedKeyId(null), 2000);
     });
+  };
+
+  const handleGenerateKey = () => {
+    setIsGeneratingKey(true);
+    setTimeout(() => {
+      const newKey = `ir_${Math.random().toString(36).substring(2, 10)}...${Math.random().toString(36).substring(2, 6)}`;
+      setApiKeys([...apiKeys, { id: Date.now().toString(), name: 'New API Key', key: newKey, created_at: new Date().toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) }]);
+      setIsGeneratingKey(false);
+    }, 800);
+  };
+  
+  const handleRevokeKey = (id: string) => {
+    setApiKeys(apiKeys.filter(k => k.id !== id));
   };
 
   if (loadingCurrentUser || loadingUser || loadingTeam || loadingFeedback) {
@@ -139,6 +166,18 @@ export const ProfileSettings = () => {
                 onClick={() => setActiveTab('impact')}
                 icon={<Activity size={18} />}
                 label="Review Impact"
+              />
+              <NavButton 
+                active={activeTab === 'preferences'} 
+                onClick={() => setActiveTab('preferences')}
+                icon={<Settings size={18} />}
+                label="Preferences"
+              />
+              <NavButton 
+                active={activeTab === 'usage'} 
+                onClick={() => setActiveTab('usage')}
+                icon={<Activity size={18} />}
+                label="Usage & Billing"
               />
             </nav>
           </aside>
@@ -211,6 +250,35 @@ export const ProfileSettings = () => {
                       </div>
                    </div>
                 </Card>
+
+                <Card title="Connected Accounts">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between p-4 bg-muted/50 rounded-lg border border-border">
+                      <div className="flex items-center gap-3">
+                        <Github size={20} className="text-foreground" />
+                        <div>
+                          <h4 className="text-foreground font-medium text-sm">GitHub</h4>
+                          <p className="text-xs text-muted-foreground">Not connected</p>
+                        </div>
+                      </div>
+                      <button className="text-sm font-medium border border-border bg-background hover:bg-muted px-4 py-1.5 rounded-md transition-colors">
+                        Link Account
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between p-4 bg-muted/50 rounded-lg border border-border">
+                      <div className="flex items-center gap-3">
+                        <span className="text-xl">🦊</span>
+                        <div>
+                          <h4 className="text-foreground font-medium text-sm">GitLab</h4>
+                          <p className="text-xs text-muted-foreground">Not connected</p>
+                        </div>
+                      </div>
+                      <button className="text-sm font-medium border border-border bg-background hover:bg-muted px-4 py-1.5 rounded-md transition-colors">
+                        Link Account
+                      </button>
+                    </div>
+                  </div>
+                </Card>
               </>
             )}
 
@@ -218,40 +286,54 @@ export const ProfileSettings = () => {
               <Card title="API Keys & CLI Access">
                 <div className="space-y-6">
                   <p className="text-muted-foreground text-sm">
-                    Use API keys to authenticate with the IntelliReview CLI and REST API.
+                    Use API keys to authenticate with the IntelliReview CLI and REST API. Treat these keys like passwords.
                   </p>
                   
-                  <div className="p-5 bg-card rounded-lg border border-border space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-foreground font-medium flex items-center gap-2">
-                        <Key size={16} className="text-primary" />
-                        Default CLI Token
-                      </h4>
-                      <span className="text-xs bg-muted px-2 py-1 rounded text-muted-foreground">Created Oct 24, 2026</span>
-                    </div>
-                    <div className="flex gap-3">
-                      <input 
-                        type="text" 
-                        readOnly 
-                        value={apiKey}
-                        className="bg-background border border-border rounded-md px-3 py-2 w-full text-foreground font-mono text-sm"
-                      />
-                      <button 
-                        onClick={handleCopyKey}
-                        className={`flex items-center gap-1.5 px-4 py-2 rounded-md transition-colors text-sm whitespace-nowrap font-medium ${
-                          copied 
-                            ? 'bg-green-500/10 text-green-500 border border-green-500/20' 
-                            : 'bg-muted hover:bg-muted/80 text-foreground'
-                        }`}
-                      >
-                        {copied ? <><Check size={14} /> Copied!</> : <><Copy size={14} /> Copy</>}
-                      </button>
-                    </div>
+                  <div className="space-y-3">
+                    {apiKeys.map((keyObj) => (
+                      <div key={keyObj.id} className="p-5 bg-card rounded-lg border border-border space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-foreground font-medium flex items-center gap-2">
+                            <Key size={16} className="text-primary" />
+                            {keyObj.name}
+                          </h4>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs bg-muted px-2 py-1 rounded text-muted-foreground">Created {keyObj.created_at}</span>
+                            <button onClick={() => handleRevokeKey(keyObj.id)} title="Revoke Key" className="p-1 text-muted-foreground hover:text-destructive transition-colors">
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex gap-3">
+                          <input 
+                            type="text" 
+                            readOnly 
+                            value={keyObj.key}
+                            className="bg-background border border-border rounded-md px-3 py-2 w-full text-foreground font-mono text-sm"
+                          />
+                          <button 
+                            onClick={() => handleCopyKey(keyObj.key, keyObj.id)}
+                            className={`flex items-center justify-center gap-1.5 w-24 py-2 rounded-md transition-colors text-sm font-medium ${
+                              copiedKeyId === keyObj.id 
+                                ? 'bg-green-500/10 text-green-500 border border-green-500/20' 
+                                : 'bg-muted hover:bg-muted/80 text-foreground'
+                            }`}
+                          >
+                            {copiedKeyId === keyObj.id ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy</>}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
 
                   <div className="pt-2">
-                    <button className="flex items-center gap-2 text-primary hover:text-primary/80 transition-colors text-sm font-medium">
-                      + Generate New Key
+                    <button 
+                      onClick={handleGenerateKey}
+                      disabled={isGeneratingKey}
+                      className="flex items-center gap-2 text-primary bg-primary/10 hover:bg-primary/20 px-4 py-2 rounded-md transition-colors text-sm font-medium disabled:opacity-50"
+                    >
+                      {isGeneratingKey ? <RefreshCw className="h-4 w-4 animate-spin" /> : <LucideAll.Plus className="h-4 w-4" />}
+                      Generate New Key
                     </button>
                   </div>
                 </div>
@@ -287,6 +369,100 @@ export const ProfileSettings = () => {
                       <Area type="monotone" dataKey="issues" stroke="hsl(var(--primary))" strokeWidth={2} fillOpacity={1} fill="url(#colorIssues)" />
                     </AreaChart>
                   </ResponsiveContainer>
+                </div>
+              </Card>
+            )}
+
+            {activeTab === 'preferences' && (
+              <Card title="Global Preferences">
+                <div className="space-y-8">
+                  <div>
+                    <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                      <LayoutDashboard size={16} /> Theme Settings
+                    </h4>
+                    <div className="flex gap-3">
+                      <button 
+                        onClick={() => theme === 'dark' && toggleTheme()}
+                        className={`px-4 py-2 rounded-md border text-sm font-medium transition-colors ${theme === 'light' ? 'bg-primary/10 border-primary text-primary' : 'border-border bg-background hover:bg-muted text-foreground'}`}
+                      >
+                        Light Mode
+                      </button>
+                      <button 
+                        onClick={() => theme === 'light' && toggleTheme()}
+                        className={`px-4 py-2 rounded-md border text-sm font-medium transition-colors ${theme === 'dark' ? 'bg-primary/10 border-primary text-primary' : 'border-border bg-background hover:bg-muted text-foreground'}`}
+                      >
+                        Dark Mode
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-border pt-6">
+                    <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                      <Bell size={16} /> Email Notifications
+                    </h4>
+                    <div className="space-y-3">
+                      <label className="flex items-center gap-3 cursor-pointer">
+                        <input type="checkbox" defaultChecked className="w-4 h-4 text-primary rounded border-input bg-background focus:ring-primary focus:ring-offset-background" />
+                        <span className="text-sm text-foreground">Analysis Complete</span>
+                      </label>
+                      <label className="flex items-center gap-3 cursor-pointer">
+                        <input type="checkbox" defaultChecked className="w-4 h-4 text-primary rounded border-input bg-background focus:ring-primary focus:ring-offset-background" />
+                        <span className="text-sm text-foreground">New PR comments created by AI</span>
+                      </label>
+                      <label className="flex items-center gap-3 cursor-pointer">
+                        <input type="checkbox" defaultChecked className="w-4 h-4 text-primary rounded border-input bg-background focus:ring-primary focus:ring-offset-background" />
+                        <span className="text-sm text-foreground">Weekly Digest</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-border pt-6">
+                    <h4 className="text-sm font-medium mb-3">Default Project</h4>
+                    <p className="text-xs text-muted-foreground mb-3">Pre-selected in Review Engine and Upload sections.</p>
+                    <select className="w-full max-w-sm bg-background border border-input rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring">
+                      <option value="">None (Always ask)</option>
+                      {projectsData?.map((p: any) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  
+                  <div className="pt-4 flex justify-end">
+                    <button className="bg-primary hover:bg-primary/90 text-primary-foreground px-6 py-2 rounded-lg font-medium transition-colors">
+                      Save Preferences
+                    </button>
+                  </div>
+                </div>
+              </Card>
+            )}
+
+            {activeTab === 'usage' && (
+              <Card title="Usage Statistics">
+                <div className="space-y-6">
+                  <div className="bg-muted/40 p-5 rounded-xl border border-border">
+                    <div className="flex justify-between items-end mb-2">
+                      <h4 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                        <Activity size={16} /> AI Credits (Current Month)
+                      </h4>
+                      <span className="text-xs font-semibold">4,200 / 10,000</span>
+                    </div>
+                    <div className="w-full bg-background rounded-full h-2.5 overflow-hidden border border-border/50">
+                      <div className="bg-primary h-2.5 rounded-full" style={{ width: '42%' }}></div>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-3">Resets on the 1st of every month.</p>
+                  </div>
+
+                  <div className="bg-muted/40 p-5 rounded-xl border border-border">
+                    <div className="flex justify-between items-end mb-2">
+                      <h4 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                        <Activity size={16} /> Storage Used (Uploaded Projects)
+                      </h4>
+                      <span className="text-xs font-semibold">245 MB / 2 GB</span>
+                    </div>
+                    <div className="w-full bg-background rounded-full h-2.5 overflow-hidden border border-border/50">
+                      <div className="bg-blue-500 h-2.5 rounded-full" style={{ width: '12%' }}></div>
+                    </div>
+                  </div>
                 </div>
               </Card>
             )}

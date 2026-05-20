@@ -10,6 +10,8 @@ class Project(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    repository_url = Column(String(255), nullable=True)
     folder_hash = Column(String(64), index=True, nullable=True)
     plan_md = Column(Text, nullable=True)
     workflow_dag = Column(JSON, nullable=True)

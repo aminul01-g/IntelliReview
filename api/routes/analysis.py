@@ -152,11 +152,16 @@ async def analyze_code(
         from ml_models.pattern_learner import PatternLearner
         pattern_learner = PatternLearner()
         
-        # Get ignored rules for this project
+        # Get ignored rules for this project and/or global user rules
         ignored_rule_ids = set()
         if request.project_id:
-            ignored_rules = db.query(IgnoredRule).filter_by(project_id=request.project_id).all()
-            ignored_rule_ids = {rule.rule_id for rule in ignored_rules}
+            ignored_rules = db.query(IgnoredRule).filter(
+                (IgnoredRule.project_id == request.project_id) |
+                ((IgnoredRule.project_id == None) & (IgnoredRule.user_id == current_user.id))
+            ).all()
+        else:
+            ignored_rules = db.query(IgnoredRule).filter_by(project_id=None, user_id=current_user.id).all()
+        ignored_rule_ids = {rule.rule_id for rule in ignored_rules}
         
         filtered_issues = []
         for issue in all_issues:
@@ -225,7 +230,89 @@ async def analyze_code(
                         pass
                     del issue["_ai_cluster_ref"]
         
-        enhanced_issues = filtered_issues
+        # Generate deterministic IDs first so orchestrator preserves them
+        for issue in filtered_issues:
+            if not issue.get("id"):
+                issue["id"] = _generate_issue_id(issue)
+
+        raw_by_id = {issue["id"]: issue for issue in filtered_issues}
+
+        from analyzer.feedback.severity_orchestrator import SeverityOrchestrator
+        orchestrator = SeverityOrchestrator(project_root=None)
+        calibrated = orchestrator.calibrate(
+            raw_findings=filtered_issues,
+            knowledge_base=pattern_learner
+        )
+
+        calibrated_list = []
+        
+        # 1. Important findings
+        for f in calibrated.important_findings:
+            raw = raw_by_id.get(f.id, {})
+            calibrated_list.append({
+                "id": f.id,
+                "type": raw.get("type") or f.cwe or f.category.value,
+                "severity": "important",
+                "line": f.line,
+                "message": f.narrative,
+                "suggestion": raw.get("suggestion") or (f.autofix.after if f.autofix else None),
+                "confidence": f.confidence,
+                "quick_fix": f.autofix.after if f.autofix else None,
+                "cwe": f.cwe,
+                "reference_url": f.reference_url
+            })
+            
+        # 2. Nit findings (shown/collapsed in nit_summary)
+        if calibrated.nit_summary:
+            for f in calibrated.nit_summary.shown_nits:
+                raw = raw_by_id.get(f.id, {})
+                calibrated_list.append({
+                    "id": f.id,
+                    "type": raw.get("type") or f.category.value,
+                    "severity": "nit",
+                    "line": f.line,
+                    "message": f.narrative,
+                    "suggestion": raw.get("suggestion") or (f.autofix.after if f.autofix else None),
+                    "confidence": f.confidence,
+                    "quick_fix": f.autofix.after if f.autofix else None,
+                    "cwe": f.cwe,
+                    "reference_url": f.reference_url
+                })
+            for item in calibrated.nit_summary.collapsed_nits:
+                raw = next((r for r in filtered_issues if r.get("line") == item.line and r.get("message") == item.title), {})
+                if not raw:
+                    raw = next((r for r in filtered_issues if r.get("line") == item.line), {})
+                finding_id = raw.get("id") or _generate_issue_id(raw)
+                calibrated_list.append({
+                    "id": finding_id,
+                    "type": raw.get("type") or item.category.value,
+                    "severity": "nit",
+                    "line": item.line,
+                    "message": raw.get("message") or item.title,
+                    "suggestion": raw.get("suggestion"),
+                    "confidence": raw.get("confidence", 0.5),
+                    "quick_fix": raw.get("suggestion"),
+                    "cwe": raw.get("cwe"),
+                    "reference_url": raw.get("reference_url")
+                })
+                
+        # 3. Pre-existing findings
+        for f in calibrated.preexisting_findings:
+            raw = raw_by_id.get(f.id, {})
+            calibrated_list.append({
+                "id": f.id,
+                "type": raw.get("type") or f.category.value,
+                "severity": "preexisting",
+                "line": f.line,
+                "message": f.narrative,
+                "suggestion": raw.get("suggestion") or (f.autofix.after if f.autofix else None),
+                "confidence": f.confidence,
+                "quick_fix": f.autofix.after if f.autofix else None,
+                "cwe": f.cwe,
+                "reference_url": f.reference_url
+            })
+            
+        enhanced_issues = calibrated_list
 
         # Generate a single executive-level AI overview for the whole file
         try:

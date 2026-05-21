@@ -91,19 +91,19 @@ async def request_better_fix(
         generator = SuggestionGenerator()
         if feedback.code_snippet:
             # We construct a mock issue to pass to the generator
-            issue = {
+            comment_str = f" User instructions: {feedback.comment}" if feedback.comment else ""
+            finding_param = {
                 "type": feedback.issue_type or "unknown",
-                "message": "User requested an alternative better fix for this issue.",
+                "message": f"User requested an alternative better fix for this issue.{comment_str}",
                 "line": 1
             }
             # Use generate_suggestion to get the replacement
             # For simplicity, we could just ask the LLM
-            import asyncio
-            response = asyncio.run(generator.generate_suggestion_async(
+            response = await generator.generate_suggestion_async(
                 code=feedback.code_snippet,
-                issue=issue,
+                finding=finding_param,
                 language="cpp"  # Fallback
-            ))
+            )
             if response and "replacement_code" in response:
                 replacement_code = response["replacement_code"]
                 diff = response.get("diff")
@@ -158,7 +158,7 @@ async def ignore_pattern(
             kb.record_feedback(
                 suggestion_id=feedback.finding_id,
                 accepted=False,
-                issue_type=f"suppressed:{feedback.finding_id}",
+                issue_type=feedback.issue_type or feedback.finding_id or "unknown",
                 code_context=feedback.comment or "Pattern suppressed by reviewer",
             )
             kb_updated = True
@@ -171,10 +171,11 @@ async def ignore_pattern(
         from api.models.ignored_rules import IgnoredRule
 
         finding_id_used = feedback.finding_id or feedback.suggestion_id or feedback.rule_id or "UNKNOWN"
+        rule_type_used = feedback.issue_type or finding_id_used or "unknown"
 
         feedback_log = SuggestionFeedback(
             user_id=current_user.id,
-            rule_type=f"suppressed:{finding_id_used}",
+            rule_type=rule_type_used,
             suggestion_id=finding_id_used,
             accepted=False,
         )
@@ -187,26 +188,26 @@ async def ignore_pattern(
             existing_ignore = db.query(IgnoredRule).filter_by(
                 user_id=current_user.id,
                 project_id=project_id,
-                rule_id=feedback.issue_type or finding_id_used
+                rule_id=rule_type_used
             ).first()
             if not existing_ignore:
                 new_ignore = IgnoredRule(
                     user_id=current_user.id,
                     project_id=project_id,
-                    rule_id=feedback.issue_type or finding_id_used
+                    rule_id=rule_type_used
                 )
                 db.add(new_ignore)
 
         # Also update team-level telemetry to increase rejection rate
         telemetry = db.query(RuleTelemetry).filter(
             RuleTelemetry.team_id == current_user.team_id,
-            RuleTelemetry.rule_type == f"suppressed:{feedback.finding_id}",
+            RuleTelemetry.rule_type == rule_type_used,
         ).first()
 
         if not telemetry:
             telemetry = RuleTelemetry(
                 team_id=current_user.team_id,
-                rule_type=f"suppressed:{feedback.finding_id}",
+                rule_type=rule_type_used,
                 total_suggestions=0,
                 accepted_count=0,
                 rejected_count=0,
@@ -263,9 +264,7 @@ async def get_review_feedback_history(
 
         results = []
         for fb in feedbacks:
-            action = "ignore_pattern" if fb.rule_type.startswith("suppressed:") else (
-                "request_better_fix" if fb.rule_type == "autofix_quality" else "general_feedback"
-            )
+            action = "request_better_fix" if fb.rule_type == "autofix_quality" else "ignore_pattern"
             results.append({
                 "id": fb.id,
                 "finding_id": fb.suggestion_id,

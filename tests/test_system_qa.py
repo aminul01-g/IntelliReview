@@ -675,7 +675,7 @@ class TestExistingRegressionSuite:
             cwd=os.path.dirname(os.path.dirname(__file__)),
             timeout=30,
         )
-        assert "failed" not in result.stdout.lower(), f"Benchmark failed:\n{result.stdout}\n{result.stderr}"
+        assert result.returncode == 0, f"Benchmark failed:\n{result.stdout}\n{result.stderr}"
         print(f"\n  {result.stdout.strip().split(chr(10))[-1]}")
 
     def test_confidence_router_tests_pass(self):
@@ -687,7 +687,7 @@ class TestExistingRegressionSuite:
             cwd=os.path.dirname(os.path.dirname(__file__)),
             timeout=30,
         )
-        assert "failed" not in result.stdout.lower() and "error" not in result.stdout.lower(), f"Router tests failed:\n{result.stdout}\n{result.stderr}"
+        assert result.returncode == 0, f"Router tests failed:\n{result.stdout}\n{result.stderr}"
 
     def test_learning_loop_tests_pass(self):
         """Learning Loop simulation tests should pass."""
@@ -698,7 +698,7 @@ class TestExistingRegressionSuite:
             cwd=os.path.dirname(os.path.dirname(__file__)),
             timeout=30,
         )
-        assert "failed" not in result.stdout.lower() and "error" not in result.stdout.lower()
+        assert result.returncode == 0, f"Learning Loop tests failed:\n{result.stdout}\n{result.stderr}"
 
     def test_ablation_study_tests_pass(self):
         """Ablation study tests should pass."""
@@ -709,7 +709,7 @@ class TestExistingRegressionSuite:
             cwd=os.path.dirname(os.path.dirname(__file__)),
             timeout=30,
         )
-        assert "failed" not in result.stdout.lower() and "error" not in result.stdout.lower()
+        assert result.returncode == 0, f"Ablation study tests failed:\n{result.stdout}\n{result.stderr}"
 
     def test_feedback_generator_tests_pass(self):
         """Feedback generator tests should pass."""
@@ -720,4 +720,4 @@ class TestExistingRegressionSuite:
             cwd=os.path.dirname(os.path.dirname(__file__)),
             timeout=30,
         )
-        assert "failed" not in result.stdout.lower() and "error" not in result.stdout.lower()
+        assert result.returncode == 0, f"Feedback generator tests failed:\n{result.stdout}\n{result.stderr}"

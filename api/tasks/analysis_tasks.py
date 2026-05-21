@@ -28,8 +28,7 @@ from analyzer.context.project_context import ProjectContextBuilder
 from ml_models.generators.suggestion_generator import SuggestionGenerator
 from ml_models.agents.tech_debt_agent import TechDebtAgent
 from analyzer.pipeline.diff_review_pipeline import DiffReviewPipeline
-
-# ... other imports ...
+from analyzer.context.ast_diff_mapper import map_diff_to_ast_context
 
 import logging
 logger = logging.getLogger(__name__)
@@ -401,6 +400,39 @@ def process_upload_task(self, task_id: str, user_id: int, project_id: int = None
         # Non-retriable — fail immediately
         logger.error("[process_upload_task] Non-retriable failure: %s", exc)
         raise
+
+
+def _parse_unified_diff(diff_text: str) -> List[dict]:
+    """Parse a unified diff into a list of changed file entries."""
+    files = []
+    current_file = None
+    current_hunks = []
+
+    for line in diff_text.split("\n"):
+        # New file header
+        if line.startswith("+++ b/"):
+            fname = line[6:]
+            if current_file:
+                files.append({"file": current_file, "hunks": current_hunks})
+            current_file = fname
+            current_hunks = []
+        elif line.startswith("@@"):
+            # Hunk header like @@ -10,5 +10,8 @@
+            import re
+            match = re.search(r'\+(\d+)', line)
+            start_line = int(match.group(1)) if match else 1
+            current_hunks.append({"start": start_line, "added_lines": [], "context": []})
+        elif current_hunks:
+            if line.startswith("+") and not line.startswith("+++"):
+                current_hunks[-1]["added_lines"].append(line[1:])
+            elif line.startswith(" "):
+                current_hunks[-1]["context"].append(line[1:])
+
+    if current_file:
+        files.append({"file": current_file, "hunks": current_hunks})
+
+    return files
+
 
 async def _analyze_tech_debt_async_no_self(diff: str, language: str):
     """Core async logic for validating diff against both static analysis and tech debt engine."""

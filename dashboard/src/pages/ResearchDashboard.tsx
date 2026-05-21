@@ -10,7 +10,7 @@ import { useQuery, useMutation } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import * as LucideIcons from 'lucide-react'
 
-const { Activity, Shield, GitBranch, TrendingUp, Layers, Zap, Target, ArrowRight, Brain, Grid3X3, Lightbulb, Send } = LucideIcons as any
+const { Activity, Shield, GitBranch, TrendingUp, Layers, Zap, Target, ArrowRight, Brain, Grid3X3, Lightbulb, Send, Info, LayoutGrid, List, Search, ShieldAlert, CheckCircle } = LucideIcons as any
 
 // ── Threshold Sweep Visualization ──────────────────────────────────────
 
@@ -309,7 +309,7 @@ const PatternAnalysis = () => {
 // ── Tech Debt Heatmap Visualization ──────────────────────────────────────
 
 const TechDebtHeatmap = () => {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['techDebtHeatmap'],
     queryFn: async () => {
       const res = await api.get('/research/tech-debt-heatmap')
@@ -317,49 +317,301 @@ const TechDebtHeatmap = () => {
     },
   })
 
-  if (isLoading) return null
+  const [searchTerm, setSearchTerm] = useState('')
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [selectedFile, setSelectedFile] = useState<string | null>(null)
+
+  // Loading skeleton state
+  if (isLoading) {
+    return (
+      <div className="bg-card/40 backdrop-blur-xl border border-border/50 rounded-2xl p-6 shadow-xl animate-pulse">
+        <div className="flex items-center justify-between mb-8">
+          <div className="flex items-center gap-3">
+            <div className="h-6 w-6 rounded-lg bg-muted animate-pulse" />
+            <div className="space-y-2">
+              <div className="h-5 w-40 bg-muted rounded animate-pulse" />
+              <div className="h-3 w-64 bg-muted rounded animate-pulse" />
+            </div>
+          </div>
+          <div className="h-8 w-24 bg-muted rounded animate-pulse" />
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+          {Array.from({ length: 10 }).map((_, i) => (
+            <div key={i} className="h-20 bg-muted/60 rounded-xl border border-border/20" />
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    const AlertTriangle = LucideIcons.AlertTriangle || Activity
+    return (
+      <div className="bg-card border border-destructive/20 rounded-2xl p-6 shadow-md text-center">
+        <AlertTriangle className="h-10 w-10 text-destructive mx-auto mb-3" />
+        <h3 className="text-lg font-semibold text-foreground">Failed to load heatmap</h3>
+        <p className="text-sm text-muted-foreground mt-1">Please check your connection and try again.</p>
+      </div>
+    )
+  }
 
   const heatmapEntries = Object.entries(data?.heatmap || {})
   const totalDebt = data?.total_debt_score || 0
+  const maxScore = heatmapEntries.length > 0 ? Math.max(...heatmapEntries.map(([_, s]: any) => s)) : 1
+
+  // Filter entries based on search
+  const filteredEntries = heatmapEntries.filter(([filePath]) =>
+    filePath.toLowerCase().includes(searchTerm.toLowerCase())
+  )
+
+  // Auto-select the first file on initial load if none is selected
+  const activeFile = selectedFile || (filteredEntries.length > 0 ? filteredEntries[0][0] : null)
+  const activeScore = activeFile ? (data?.heatmap[activeFile] || 0) : 0
+
+  // Severity categorization helper
+  const getSeverityTier = (score: number) => {
+    if (score >= 35) return { label: 'Critical', color: 'text-rose-400 bg-rose-500/10 border-rose-500/20', fill: 'rgba(244, 63, 94, 0.25)', border: 'border-rose-500/50', glow: 'shadow-[0_0_15px_rgba(244,63,94,0.15)] hover:shadow-[0_0_20px_rgba(244,63,94,0.35)] hover:scale-[1.02] cursor-pointer' }
+    if (score >= 20) return { label: 'High', color: 'text-orange-400 bg-orange-500/10 border-orange-500/20', fill: 'rgba(249, 115, 22, 0.2)', border: 'border-orange-500/40', glow: 'shadow-[0_0_10px_rgba(249,115,22,0.1)] hover:shadow-[0_0_15px_rgba(249,115,22,0.25)] hover:scale-[1.02] cursor-pointer' }
+    if (score >= 10) return { label: 'Medium', color: 'text-amber-400 bg-amber-500/10 border-amber-500/20', fill: 'rgba(245, 158, 11, 0.15)', border: 'border-amber-500/30', glow: 'hover:shadow-[0_0_10px_rgba(245,158,11,0.15)] hover:scale-[1.02] cursor-pointer' }
+    return { label: 'Low', color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20', fill: 'rgba(16, 185, 129, 0.1)', border: 'border-emerald-500/20', glow: 'hover:scale-[1.02] cursor-pointer' }
+  }
+
+  // Action suggestions based on file type and debt score
+  const getRefactoringRecommendations = (file: string, score: number) => {
+    const list = []
+    if (score >= 35) {
+      list.push("⚠️ Critical architectural bottleneck. Immediate split recommended.")
+      list.push("🔥 Extract complex logical branches into smaller utility methods.")
+      list.push("🎯 Implement comprehensive integration unit tests to secure refactoring.")
+    } else if (score >= 20) {
+      list.push("⚡ High complexity score. Decouple nested helper functions.")
+      list.push("📝 Refactor magic numbers and duplicate conditional flows.")
+    } else {
+      list.push("🌱 Code is healthy. Minor style updates or docstring additions.")
+    }
+    
+    if (file.endsWith('.tsx') || file.endsWith('.js')) {
+      list.push("⚛️ Split massive React sub-sections into dedicated standalone components.")
+    } else if (file.endsWith('.py')) {
+      list.push("🐍 Optimize database queries and prevent nested block statements.")
+    }
+    return list
+  }
+
+  const SearchIcon = Search || Activity
+  const LayoutGridIcon = LayoutGrid || Grid3X3
+  const ListIcon = List || Grid3X3
+  const ShieldAlertIcon = ShieldAlert || Shield
+  const CheckCircleIcon = CheckCircle || Zap
 
   return (
-    <div className="bg-card border border-border rounded-xl p-6 shadow-sm">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-2">
-          <Grid3X3 className="h-5 w-5 text-primary" />
-          <h3 className="text-lg font-semibold tracking-tight">Technical Debt Heatmap</h3>
+    <div className="bg-card/40 backdrop-blur-xl border border-border/50 rounded-2xl p-6 shadow-xl space-y-6">
+      
+      {/* Title Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/30">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive shadow-inner">
+            <Grid3X3 className="h-5 w-5" />
+          </div>
+          <div>
+            <h3 className="text-lg font-bold tracking-tight text-foreground">Technical Debt Heatmap</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Visualizing file-level complexity weights and AI refactoring hotspots.
+            </p>
+          </div>
         </div>
-        <div className="text-right">
-          <span className="text-xs text-muted-foreground">Total Project Debt Score: </span>
-          <span className="text-lg font-bold text-destructive">{totalDebt}</span>
+        <div className="flex items-center gap-3 self-end sm:self-center">
+          <div className="text-right">
+            <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Total Debt Weight</div>
+            <div className="text-xl font-black text-destructive tracking-tight filter drop-shadow-[0_0_8px_rgba(239,68,68,0.2)]">
+              {totalDebt}
+            </div>
+          </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        {heatmapEntries.map(([filePath, score]: [string, any]) => {
-          const intensity = Math.min(1, score / 50) // Simple scaling
-          return (
-            <div
-              key={filePath}
-              className="p-3 rounded-lg border border-border/50 bg-muted/20 flex flex-col justify-between transition-all hover:border-primary/50"
-              style={{ borderLeft: `4px solid hsl(var(--destructive) / ${intensity * 100}%)` }}
+      {/* Control Bar */}
+      <div className="flex flex-col md:flex-row gap-3 justify-between items-center bg-muted/20 p-3 rounded-xl border border-border/30">
+        <div className="relative w-full md:w-80">
+          <SearchIcon className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <input
+            type="text"
+            placeholder="Filter files by path..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full bg-card/50 border border-border/50 rounded-lg pl-9 pr-4 py-1.5 text-xs text-foreground placeholder-muted-foreground focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all"
+          />
+        </div>
+        <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+          <div className="flex bg-card/60 p-1 rounded-lg border border-border/50">
+            <button
+              onClick={() => setViewMode('grid')}
+              className={`p-1.5 rounded-md transition-all ${viewMode === 'grid' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+              title="Grid Heatmap"
             >
-              <div className="text-xs font-mono text-foreground truncate mb-2" title={String(filePath)}>
-                {String(filePath)}
+              <LayoutGridIcon className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={() => setViewMode('list')}
+              className={`p-1.5 rounded-md transition-all ${viewMode === 'list' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+              title="Rank List"
+            >
+              <ListIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Heatmap Main Content */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        
+        {/* Heatmap Visual Matrix */}
+        <div className="xl:col-span-2 space-y-4">
+          {filteredEntries.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center border border-dashed border-border/40 rounded-xl bg-muted/5">
+              <CheckCircleIcon className="h-10 w-10 text-muted-foreground/40 mb-3" />
+              <p className="text-sm font-semibold text-muted-foreground">No matching hotspots found</p>
+              <p className="text-xs text-muted-foreground/60 mt-1">Try refining your search term.</p>
+            </div>
+          ) : viewMode === 'grid' ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 max-h-[360px] overflow-y-auto pr-1">
+              {filteredEntries.map(([filePath, score]: [string, any]) => {
+                const tier = getSeverityTier(score)
+                const isActive = activeFile === filePath
+
+                return (
+                  <div
+                    key={filePath}
+                    onClick={() => setSelectedFile(filePath)}
+                    className={`p-3.5 rounded-xl border flex flex-col justify-between h-[100px] transition-all relative overflow-hidden group ${tier.border} ${tier.glow} ${isActive ? 'ring-2 ring-primary border-primary bg-card scale-[1.02] shadow-[0_0_20px_rgba(99,102,241,0.15)]' : 'bg-muted/10'}`}
+                    style={{
+                      background: isActive ? undefined : `linear-gradient(135deg, hsl(var(--card)) 30%, ${tier.fill} 100%)`
+                    }}
+                  >
+                    {/* Top Path Badge */}
+                    <div className="text-[10px] font-bold font-mono text-foreground/90 truncate pr-1" title={filePath}>
+                      {filePath.split('/').pop()}
+                    </div>
+                    
+                    {/* Hover tooltip for relative path */}
+                    <div className="absolute inset-x-0 bottom-0 bg-card/90 border-t border-border/40 p-1.5 translate-y-full group-hover:translate-y-0 transition-transform duration-200 text-[8px] font-mono text-muted-foreground truncate px-3">
+                      {filePath}
+                    </div>
+
+                    {/* Bottom Status Info */}
+                    <div className="flex items-end justify-between mt-2 z-10">
+                      <span className={`text-[8px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border ${tier.color}`}>
+                        {tier.label}
+                      </span>
+                      <span className="text-base font-black text-foreground font-mono tracking-tight leading-none">
+                        {score}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
+              {filteredEntries.map(([filePath, score]: [string, any], idx) => {
+                const ratio = score / maxScore
+                const tier = getSeverityTier(score)
+                const isActive = activeFile === filePath
+
+                return (
+                  <div
+                    key={filePath}
+                    onClick={() => setSelectedFile(filePath)}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-4 transition-all cursor-pointer ${isActive ? 'bg-card border-primary ring-1 ring-primary' : 'bg-muted/10 border-border/50 hover:bg-muted/20'}`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="text-xs font-bold font-mono text-muted-foreground w-6">
+                        #{idx + 1}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-mono text-foreground truncate font-medium" title={filePath}>
+                          {filePath}
+                        </div>
+                        <div className="w-full bg-muted/40 h-1.5 rounded-full mt-1.5 overflow-hidden border border-border/20">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${score >= 35 ? 'bg-rose-500' : score >= 20 ? 'bg-orange-500' : score >= 10 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                            style={{ width: `${ratio * 100}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className={`text-[9px] font-semibold uppercase px-2 py-0.5 rounded-full border ${tier.color}`}>
+                        {tier.label}
+                      </span>
+                      <span className="text-sm font-black text-foreground font-mono w-8 text-right">
+                        {score}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Dynamic Refactoring Inspector Pane */}
+        <div className="xl:col-span-1">
+          {activeFile ? (
+            <div className="bg-card/60 border border-border/40 rounded-xl p-5 shadow-inner space-y-4 h-full flex flex-col justify-between animate-in fade-in slide-in-from-right duration-300">
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Selected Hotspot</h4>
+                    <p className="text-sm font-bold font-mono text-foreground break-all mt-1 bg-muted/30 p-2 rounded border border-border/40 leading-relaxed shadow-sm">
+                      {activeFile}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-2">
+                  <div className="p-3 bg-muted/20 border border-border/30 rounded-lg text-center">
+                    <span className="text-[10px] text-muted-foreground block uppercase">Debt Score</span>
+                    <span className="text-lg font-black text-foreground font-mono">{activeScore}</span>
+                  </div>
+                  <div className="p-3 bg-muted/20 border border-border/30 rounded-lg text-center flex flex-col justify-center items-center">
+                    <span className="text-[10px] text-muted-foreground block uppercase mb-1">Debt Share</span>
+                    <span className="text-xs font-bold text-destructive font-mono">
+                      {totalDebt > 0 ? ((activeScore / totalDebt) * 100).toFixed(1) : 0}%
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-2">
+                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">AI Remediation Plan</span>
+                  <div className="space-y-2">
+                    {getRefactoringRecommendations(activeFile, activeScore).map((rec, i) => (
+                      <div key={i} className="flex gap-2 text-xs text-foreground/80 leading-relaxed p-2 rounded bg-muted/10 border border-border/30">
+                        <span className="text-primary mt-0.5">•</span>
+                        <span>{rec}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] text-muted-foreground uppercase">Debt Weight</span>
-                <span className="text-sm font-bold text-foreground">{String(score)}</span>
+
+              <div className="pt-4 border-t border-border/30 text-[10px] text-muted-foreground/60 flex items-center justify-between mt-auto">
+                <span className="flex items-center gap-1">
+                  <ShieldAlertIcon className="h-3 w-3 text-primary" /> Active Monitoring
+                </span>
+                <span>Refactor Priority: <strong className="text-destructive font-extrabold">{activeScore >= 35 ? 'CRITICAL' : activeScore >= 20 ? 'HIGH' : activeScore >= 10 ? 'MEDIUM' : 'LOW'}</strong></span>
               </div>
             </div>
-          )
-        })}
-      </div>
-      {heatmapEntries.length === 0 && (
-        <div className="text-center py-10 text-muted-foreground text-sm">
-          No technical debt patterns identified yet.
+          ) : (
+            <div className="bg-card/20 border border-border/30 rounded-xl p-6 h-full flex flex-col items-center justify-center text-center text-muted-foreground italic">
+              <Info className="h-8 w-8 text-muted-foreground/40 mb-2" />
+              Select a file or grid block to view detailed telemetry metrics and AI refactoring advice.
+            </div>
+          )}
         </div>
-      )}
+
+      </div>
+
     </div>
   )
 }

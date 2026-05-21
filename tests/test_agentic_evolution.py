@@ -104,7 +104,7 @@ def test_semantic_reachability():
 class MockLearner:
     def __init__(self):
         self.patterns = {"sql_injection": {"total": 12}}
-    def track_feedback(self, suggestion_id, issue_type, accepted, context_hash=None):
+    def record_feedback(self, suggestion_id, accepted, issue_type, code_context=""):
         pass
     def get_acceptance_rate(self, type_str):
         # 25% acceptance = 75% rejection (triggers > 70% threshold)

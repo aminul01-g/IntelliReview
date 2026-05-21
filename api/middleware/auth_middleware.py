@@ -39,7 +39,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
             if username:
                 request.state.user = username
         except JWTError as e:
-            logger.warning(f"Invalid token provided: {str(e)}")
+            # Downgraded to debug because token expiration is normal and handled downstream
+            logger.debug(f"Invalid token provided: {str(e)}")
             # Allow request to proceed; Depends(get_current_user) will catch the failure
 
         return await call_next(request)

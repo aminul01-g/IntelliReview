@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 from api.database import get_db
 from api.models.user import User
 from api.models.analysis import Analysis, CustomRule
+from api.models.ignored_rules import IgnoredRule
 
 from api.models.project import Project
 from api.schemas.analysis import AnalysisRequest, AnalysisResponse, Issue, Metrics
@@ -90,6 +91,7 @@ async def analyze_code(
 
     analysis = Analysis(
         user_id=current_user.id,
+        project_id=request.project_id,
         file_path=request.file_path or "unknown",
         language=request.language,
         code_hash=code_hash,
@@ -150,9 +152,18 @@ async def analyze_code(
         from ml_models.pattern_learner import PatternLearner
         pattern_learner = PatternLearner()
         
+        # Get ignored rules for this project
+        ignored_rule_ids = set()
+        if request.project_id:
+            ignored_rules = db.query(IgnoredRule).filter_by(project_id=request.project_id).all()
+            ignored_rule_ids = {rule.rule_id for rule in ignored_rules}
+        
         filtered_issues = []
         for issue in all_issues:
-            if not pattern_learner.should_suggest(issue.get("type", "unknown")):
+            issue_type = issue.get("type", "unknown")
+            if issue_type in ignored_rule_ids:
+                continue
+            if not pattern_learner.should_suggest(issue_type):
                 continue
             filtered_issues.append(issue)
 

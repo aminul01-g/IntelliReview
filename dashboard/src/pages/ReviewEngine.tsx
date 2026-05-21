@@ -8,8 +8,10 @@ import { useSubmitAnalysis, useAnalysisTaskStatus, useSubmitSnippetAnalysis, isD
 import { useTelemetryFeedback } from '@/hooks/useTelemetryFeedback'
 import { useReviewFeedback } from '@/hooks/useReviewFeedback'
 
-const SuggestionCard = ({ suggestion, taskId }: { suggestion: any; taskId?: string }) => {
+const SuggestionCard = ({ suggestion, taskId, codeSnippet, onApplyFix, projectId }: { suggestion: any; taskId?: string, codeSnippet?: string, onApplyFix?: (code: string) => void, projectId?: number }) => {
   const [resolved, setResolved] = useState(false)
+  const [ignored, setIgnored] = useState(false)
+  const [isRequestingFix, setIsRequestingFix] = useState(false)
   const telemetry = useTelemetryFeedback()
   const { requestBetterFix, ignorePattern } = useReviewFeedback()
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null)
@@ -49,15 +51,25 @@ const SuggestionCard = ({ suggestion, taskId }: { suggestion: any; taskId?: stri
 
   const handleRequestBetterFix = async () => {
     setFeedbackMsg(null)
+    setIsRequestingFix(true)
     try {
-      await requestBetterFix.mutateAsync({
+      const res = await requestBetterFix.mutateAsync({
         finding_id: suggestion.rule_id || suggestion.id || suggestion.concept || 'UNKNOWN',
         action: 'request_better_fix',
         comment: '',
+        code_snippet: codeSnippet,
+        issue_type: suggestion.type || suggestion.rule_id,
+        analysis_id: taskId ? parseInt(taskId) : undefined,
+        project_id: projectId
       })
-      setFeedbackMsg('Requested a better fix. Thank you!')
+      if (res.replacement_code && onApplyFix) {
+        onApplyFix(res.replacement_code)
+      }
+      setFeedbackMsg('Requested a better fix. Editor updated with suggestion!')
     } catch (e: any) {
       setFeedbackMsg(extractErrorMessage(e, 'Failed to request better fix.'))
+    } finally {
+      setIsRequestingFix(false)
     }
   }
 
@@ -68,12 +80,18 @@ const SuggestionCard = ({ suggestion, taskId }: { suggestion: any; taskId?: stri
         finding_id: suggestion.rule_id || suggestion.id || suggestion.concept || 'UNKNOWN',
         action: 'ignore_pattern',
         comment: '',
+        issue_type: suggestion.type || suggestion.rule_id,
+        project_id: projectId
       })
       setFeedbackMsg('Pattern will be ignored in future reviews.')
+      setIgnored(true)
     } catch (e: any) {
       setFeedbackMsg(extractErrorMessage(e, 'Failed to ignore pattern.'))
     }
   }
+
+  if (ignored) return null
+
 
   if (resolved) {
     return (
@@ -115,12 +133,13 @@ const SuggestionCard = ({ suggestion, taskId }: { suggestion: any; taskId?: stri
         </div>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
-        <button
+          <button
           type="button"
           onClick={handleRequestBetterFix}
-          className="rounded-md border border-border px-3 py-2 text-xs bg-muted hover:bg-muted/80 transition"
+          disabled={isRequestingFix}
+          className="rounded-md border border-border px-3 py-2 text-xs bg-muted hover:bg-muted/80 transition disabled:opacity-50"
         >
-          Request Better Fix
+          {isRequestingFix ? 'Requesting...' : 'Request Better Fix'}
         </button>
         <button
           type="button"
@@ -416,6 +435,21 @@ const ReviewEngine = () => {
                   <div className="flex-1">
                     <p className="font-semibold">Analysis Summary</p>
                     <p className="opacity-90 mt-0.5">{verdict}</p>
+                    <div className="mt-2 text-xs">
+                      {issues.length > 0 && (
+                        <details className="mt-2">
+                          <summary className="cursor-pointer font-medium hover:underline">View all {issues.length} issues</summary>
+                          <ul className="mt-1 ml-4 list-disc space-y-1 text-muted-foreground">
+                            {issues.map((i: any, idx: number) => (
+                              <li key={idx}>
+                                <span className="font-semibold uppercase text-xs">{i.severity}</span>: {i.title || i.message}
+                                {i.suggestion && <span className="block mt-0.5 text-[10px] opacity-80">{i.suggestion}</span>}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </div>
                     {snippetMetrics && (
                       <p className="opacity-80 mt-1 text-xs">
                         Lines: {snippetMetrics.lines_of_code} · Complexity: {snippetMetrics.complexity ?? 'N/A'} · Maintainability: {snippetMetrics.maintainability_index?.toFixed(1) ?? 'N/A'}
@@ -434,7 +468,13 @@ const ReviewEngine = () => {
                   </div>
                 ) : (
                   issues.map((issue: any, index: number) => (
-                    <SuggestionCard key={index} suggestion={issue} taskId={activeTaskId ?? undefined} />
+                    <SuggestionCard 
+                      key={index} 
+                      suggestion={issue} 
+                      taskId={activeTaskId ?? undefined} 
+                      codeSnippet={diffInput}
+                      onApplyFix={(code) => setDiffInput(code)}
+                    />
                   ))
                 )}
               </div>

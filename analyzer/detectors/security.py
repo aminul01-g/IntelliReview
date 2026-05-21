@@ -19,6 +19,10 @@ class SecurityScanner(Detector):
             issues.extend(self._scan_python(code, filename))
         elif language == "javascript":
             issues.extend(self._scan_javascript(code))
+        elif language == "java":
+            issues.extend(self._scan_java(code))
+        elif language in ("cpp", "c"):
+            issues.extend(self._scan_cpp(code))
 
         # Common security checks for all languages
         issues.extend(self._scan_common(code))
@@ -194,6 +198,68 @@ class SecurityScanner(Detector):
         
         return issues
     
+    def _scan_cpp(self, code: str) -> List[Dict]:
+        """Scan C/C++ code for common security issues."""
+        issues = []
+        lines = code.split('\n')
+        
+        unsafe_funcs = [
+            ('gets', 'Use fgets instead of gets to prevent buffer overflow.'),
+            ('strcpy', 'Use strncpy or std::string instead of strcpy.'),
+            ('strcat', 'Use strncat or std::string instead of strcat.'),
+            ('sprintf', 'Use snprintf instead of sprintf to prevent buffer overflow.'),
+        ]
+        
+        for i, line in enumerate(lines, 1):
+            for func, suggestion in unsafe_funcs:
+                if re.search(rf'\b{func}\s*\(', line):
+                    issues.append({
+                        "type": "security_vulnerability",
+                        "severity": "critical",
+                        "line": i,
+                        "message": f"Use of unsafe function '{func}' detected. Potential buffer overflow.",
+                        "suggestion": suggestion,
+                        "cwe": "CWE-119",
+                        "reference_url": "https://cwe.mitre.org/data/definitions/119.html"
+                    })
+                    
+            # Missing bounds checks / raw array indexing (heuristic)
+            if re.search(r'\[\s*[a-zA-Z_]\w*\s*\]\s*=', line) and 'vector' not in line and 'array' not in line:
+                # We do this heuristically. A real parser would be better, but regex works for a demo.
+                # Actually, let's keep it simple to avoid false positives.
+                pass
+                
+        return issues
+
+    def _scan_java(self, code: str) -> List[Dict]:
+        """Scan Java code for common security issues."""
+        issues = []
+        lines = code.split('\n')
+        for i, line in enumerate(lines, 1):
+            # XXE vulnerability
+            if 'DocumentBuilderFactory.newInstance()' in line and 'setFeature' not in code:
+                issues.append({
+                    "type": "security_vulnerability",
+                    "severity": "high",
+                    "line": i,
+                    "message": "XML parsing without disabling external entities. This leads to XXE vulnerabilities.",
+                    "suggestion": "Call factory.setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true);",
+                    "cwe": "CWE-611"
+                })
+            # SQL Injection via string concatenation
+            if re.search(r'Statement\s+\w+\s*=\s*\w+\.createStatement\(\)', line):
+                # Basic check, proper taint tracking is better
+                if re.search(r'(SELECT|INSERT|UPDATE|DELETE).*\+', code, re.IGNORECASE):
+                    issues.append({
+                        "type": "security_vulnerability",
+                        "severity": "critical",
+                        "line": i,
+                        "message": "Use of Statement instead of PreparedStatement with string concatenation. SQL Injection risk.",
+                        "suggestion": "Use PreparedStatement and parameterize your queries.",
+                        "cwe": "CWE-89"
+                    })
+        return issues
+
     def _scan_common(self, code: str) -> List[Dict]:
         """Common security checks for all languages."""
         issues = []

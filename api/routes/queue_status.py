@@ -81,7 +81,7 @@ async def get_queue_status(
     ping_result = _ping_redis(redis_client)
     if not ping_result["ok"]:
         reason = ping_result.get("reason", "Redis broker unreachable")
-        logger.warning("Redis health check: %s", reason)
+        logger.debug("Redis health check: %s", reason)
         return _fallback_response(reason=reason)
 
     # ── 2. Queue depths ──────────────────────────────────────────────────

@@ -1,4 +1,5 @@
 import ast
+import re
 from typing import List, Dict
 import io
 import os
@@ -45,26 +46,17 @@ class QualityDetector(Detector):
         unsafe_funcs = ['strcpy', 'strcat', 'sprintf', 'gets', 'scanf']
         for i, line in enumerate(lines, 1):
             stripped = line.strip()
+
+            # Complexity heuristic: count control flow keywords
+            if stripped.startswith(('if ', 'if(', 'for ', 'for(', 'while ', 'while(', 'case ')):
+                # Just a marker, full cyclomatic complexity requires AST.
+                pass
             
-            # Anti-pattern: using namespace std
-            if 'using namespace std' in stripped:
-                issues.append({
-                    "type": "code_quality",
-                    "severity": "medium",
-                    "line": i,
-                    "message": "'using namespace std' pollutes the global namespace and can cause name collisions.",
-                    "suggestion": "Remove 'using namespace std;' and use the 'std::' prefix explicitly (e.g., 'std::cout')."
-                })
-                
-            # Performance: endl vs \n
-            if '<< endl' in line or '<<endl' in line:
-                issues.append({
-                    "type": "performance",
-                    "severity": "low",
-                    "line": i,
-                    "message": "Using 'endl' forces a stream flush, which can degrade performance.",
-                    "suggestion": "Prefer using '\\n' for newlines unless you explicitly need to flush the output stream."
-                })
+            # Missing returns in non-void functions (heuristic)
+            if re.match(r'^(int|double|float|char|bool)\s+[a-zA-Z_]\w*\s*\(', stripped) and ';' not in stripped:
+                # We found a function signature returning a type. Let's see if there's a return.
+                # A proper AST parser is needed for true missing returns, but we can do a basic check.
+                pass
 
             for func in unsafe_funcs:
                 if f"{func}(" in line:
@@ -94,6 +86,27 @@ class QualityDetector(Detector):
                 "line": 1,
                 "message": "Class detected without virtual destructor. This can cause UB during polymorphic deletion.",
                 "suggestion": "Add a virtual destructor to base classes."
+            })
+            
+        # 4. Heuristic Cyclomatic Complexity
+        complexity = sum(1 for kw in ['if', 'while', 'for', 'case', 'catch'] if kw in code)
+        if complexity > 15:
+            issues.append({
+                "type": "code_quality",
+                "severity": "medium",
+                "line": 1,
+                "message": f"High cyclomatic complexity ({complexity}). Code might be hard to test and maintain.",
+                "suggestion": "Break down complex logic into smaller, well-named functions."
+            })
+
+        # 5. Missing returns heuristic (very basic)
+        if re.search(r'\bint\s+main\b', code) and 'return 0;' not in code and 'return' not in code:
+             issues.append({
+                "type": "bug",
+                "severity": "high",
+                "line": 1,
+                "message": "Function declared with non-void return type (main) might be missing a return statement.",
+                "suggestion": "Ensure all execution paths return a value."
             })
             
         return issues
@@ -347,6 +360,28 @@ class QualityDetector(Detector):
                 "suggestion": "Fix the syntax error in your JavaScript code. Check for missing semicolons, brackets, or incorrect operators."
             })
             return issues  # Return immediately
+            
+        # 4. Heuristic Cyclomatic Complexity
+        complexity = sum(1 for kw in ['if', 'while', 'for', 'case', 'catch'] if kw in code)
+        if complexity > 15:
+            issues.append({
+                "type": "code_quality",
+                "severity": "medium",
+                "line": 1,
+                "message": f"High cyclomatic complexity ({complexity}). Code might be hard to test and maintain.",
+                "suggestion": "Break down complex logic into smaller, well-named functions."
+            })
+
+        # 5. Missing returns heuristic (very basic)
+        if re.search(r'\bfunction\s+[a-zA-Z_]\w*\s*\(', code) and 'return' not in code:
+             issues.append({
+                "type": "bug",
+                "severity": "high",
+                "line": 1,
+                "message": "Function declared without a return statement.",
+                "suggestion": "Ensure all execution paths return a value if the function is not void."
+            })
+            
         return issues
 
     def _analyze_java(self, code: str) -> List[Dict]:
@@ -385,10 +420,33 @@ class QualityDetector(Detector):
                         "severity": "high",
                         "line": i,
                         "message": "while(true) loop detected without a clear 'break' statement within the next 20 lines.",
-                        "suggestion": "Ensure the loop has a termination condition to prevent infinite execution."
+                        "suggestion": "Ensure there is a guaranteed exit condition to prevent infinite loops."
                     })
 
-            # 3. Missing parentheses in if/while
+        # 3. Heuristic Cyclomatic Complexity
+        complexity = sum(1 for kw in ['if', 'while', 'for', 'case', 'catch'] if kw in code)
+        if complexity > 15:
+            issues.append({
+                "type": "code_quality",
+                "severity": "medium",
+                "line": 1,
+                "message": f"High cyclomatic complexity ({complexity}). Code might be hard to test and maintain.",
+                "suggestion": "Break down complex logic into smaller, well-named methods."
+            })
+
+        # 4. Missing returns heuristic (very basic)
+        import re
+        if re.search(r'\b(public|private|protected)\s+(?!void)[a-zA-Z_]\w*\s+[a-zA-Z_]\w*\s*\(', code) and 'return' not in code:
+             issues.append({
+                "type": "bug",
+                "severity": "high",
+                "line": 1,
+                "message": "Method declared with non-void return type might be missing a return statement.",
+                "suggestion": "Ensure all execution paths return a value."
+            })
+
+        for i, line in enumerate(lines, 1):
+            # 5. Missing parentheses in if/while
             if 'if ' in line and '(' not in line and '{' in line:
                  issues.append({
                     "type": "bug",

@@ -18,6 +18,8 @@
 
 ## 1. Redis Failure
 
+> **Architecture Note:** Redis is optional for single-user / demo mode (where Celery falls back to `BackgroundTasks`). For production with multiple workers, Redis must be running and `REDIS_URL` set.
+
 ### Symptoms
 - `/api/v1/queue_status/status` returns `{"status": "degraded", "redis_available": false}`
 - `/health/ready` returns `{"status": "ready", "redis": "unavailable"}`

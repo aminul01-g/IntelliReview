@@ -15,6 +15,7 @@ class AnalysisRequest(BaseModel):
     code: str = Field(..., description="Source code to analyze")
     language: str = Field(..., description="Programming language")
     file_path: Optional[str] = Field(None, description="File path (optional)")
+    project_id: Optional[int] = Field(None, description="Project ID (optional)")
     options: Optional[Dict] = Field(default_factory=dict, description="Analysis options")
 
 class Issue(BaseModel):

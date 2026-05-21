@@ -28,14 +28,76 @@ class AntiPatternDetector(Detector):
             issues.extend(self._detect_javascript_antipatterns(code, ast))
         elif language == "java":
             issues.extend(self._detect_java_antipatterns(code, ast))
+        elif language in ("cpp", "c"):
+            issues.extend(self._detect_cpp_antipatterns(code, ast))
 
         return issues
     
     def _detect_java_antipatterns(self, code: str, ast: ParsedNode) -> List[Dict]:
         """Detect Java-specific anti-patterns."""
-        # Java detectors often look for similar structure as Python (God Class, Long Method)
-        # Using the same logic since we've made the AST nodes consistent
-        return self._detect_python_antipatterns(code, ast)
+        issues = self._detect_python_antipatterns(code, ast)
+        
+        lines = code.split('\n')
+        for i, line in enumerate(lines, 1):
+            if 'System.out.println' in line:
+                issues.append({
+                    "type": "code_quality",
+                    "severity": "medium",
+                    "line": i,
+                    "message": "Use of System.out.println detected.",
+                    "suggestion": "Use a proper logging framework (e.g., SLF4J, Log4j) instead of standard output."
+                })
+            
+            if 'catch (Exception ' in line or 'catch(Exception ' in line:
+                issues.append({
+                    "type": "code_quality",
+                    "severity": "medium",
+                    "line": i,
+                    "message": "Catching generic Exception is an anti-pattern.",
+                    "suggestion": "Catch specific exceptions to avoid swallowing unexpected runtime errors."
+                })
+                
+        return issues
+        
+    def _detect_cpp_antipatterns(self, code: str, ast: Optional[ParsedNode]) -> List[Dict]:
+        """Detect C++ specific anti-patterns."""
+        issues = []
+        lines = code.split('\n')
+        
+        for i, line in enumerate(lines, 1):
+            stripped = line.strip()
+            
+            # Anti-pattern: using namespace std
+            if 'using namespace std' in stripped:
+                issues.append({
+                    "type": "code_quality",
+                    "severity": "medium",
+                    "line": i,
+                    "message": "'using namespace std' pollutes the global namespace and can cause name collisions.",
+                    "suggestion": "Remove 'using namespace std;' and use the 'std::' prefix explicitly."
+                })
+                
+            # Performance: endl vs \n
+            if '<< endl' in line or '<<endl' in line:
+                issues.append({
+                    "type": "performance",
+                    "severity": "low",
+                    "line": i,
+                    "message": "Using 'endl' forces a stream flush, which can degrade performance.",
+                    "suggestion": "Prefer using '\\n' for newlines unless you explicitly need to flush the output stream."
+                })
+                
+            # Raw pointers without ownership semantics
+            if re.search(r'\b(int|char|float|double|bool|long|short|[A-Z]\w*)\s*\*\s*\w+\s*=\s*new\b', line):
+                issues.append({
+                    "type": "memory_management",
+                    "severity": "high",
+                    "line": i,
+                    "message": "Raw pointer initialized with 'new'. Risk of memory leaks or double-free.",
+                    "suggestion": "Use std::unique_ptr or std::shared_ptr for automatic memory management."
+                })
+                
+        return issues
     
     def _detect_python_antipatterns(self, code: str, ast: Optional[ParsedNode]) -> List[Dict]:
         """Detect Python-specific anti-patterns."""

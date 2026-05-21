@@ -227,6 +227,8 @@ See `.github/workflows/ci.yml` for full configuration.
 
 ## 🚀 Production Deployment
 
+> **Note:** Redis is optional for single-user / demo mode (where the system falls back to FastAPI `BackgroundTasks`). For production with multiple workers, Redis must be running and `REDIS_URL` set.
+
 To deploy IntelliReview in production:
 
 1. **Configure Environment**:

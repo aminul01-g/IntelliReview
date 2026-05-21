@@ -298,7 +298,7 @@ class ReviewerFeedbackRequest(BaseModel):
     - 'request_better_fix': Ask the agent for an improved autofix
     - 'ignore_pattern': Mark a finding pattern for future suppression
     """
-    finding_id: str = Field(..., description="ID of the finding being responded to")
+    finding_id: Optional[str] = Field(None, description="ID of the finding being responded to")
     action: Literal["request_better_fix", "ignore_pattern"] = Field(
         ..., description="The feedback action"
     )
@@ -311,6 +311,12 @@ class ReviewerFeedbackRequest(BaseModel):
     pr_number: Optional[int] = Field(
         default=None, ge=1, description="PR number (optional for snippet reviews)"
     )
+    analysis_id: Optional[int] = None
+    suggestion_id: Optional[str] = None
+    issue_type: Optional[str] = None
+    code_snippet: Optional[str] = None
+    project_id: Optional[int] = None
+    rule_id: Optional[str] = None
 
 
 class ReviewerFeedbackResponse(BaseModel):
@@ -322,6 +328,8 @@ class ReviewerFeedbackResponse(BaseModel):
     updated_fix: Optional[AutofixDiff] = Field(
         None, description="Improved autofix if 'request_better_fix' was the action"
     )
+    diff: Optional[str] = None
+    replacement_code: Optional[str] = None
     message: str = Field(default="Feedback recorded successfully")
 
 

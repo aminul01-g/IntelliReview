@@ -177,6 +177,20 @@ Format your output as a JSON list of Finding objects."""
         if state.get("performance_findings"): all_findings.extend(state["performance_findings"])
         if state.get("architecture_findings"): all_findings.extend(state["architecture_findings"])
         
+        # Ensure static issues are included in the orchestrator findings
+        if state.get("static_issues"):
+            for issue in state["static_issues"]:
+                # Map standard severity to orchestrator emoji severity
+                sev = issue.get("severity", "medium").lower()
+                emoji_sev = '🔴' if sev in ("high", "critical") else ('🟡' if sev == "medium" else '🟣')
+                all_findings.append(Finding(
+                    category=issue.get("type", "Static Analysis"),
+                    severity=emoji_sev,
+                    message=issue.get("message", "Static issue detected"),
+                    line=issue.get("line", 0),
+                    suggestion=issue.get("suggestion", None)
+                ))
+        
         if not self.llm:
             return {"final_review": FinalReview(verdict="warn", summary="LLM Not Configured", findings=all_findings)}
         

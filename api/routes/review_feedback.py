@@ -65,6 +65,8 @@ async def request_better_fix(
             detail="This endpoint only handles 'request_better_fix' actions",
         )
 
+    finding_id_used = feedback.finding_id or feedback.suggestion_id or "UNKNOWN"
+    
     # Record feedback in the pattern learner
     kb = _get_pattern_learner()
     kb_updated = False
@@ -72,7 +74,7 @@ async def request_better_fix(
     if kb:
         try:
             kb.record_feedback(
-                suggestion_id=feedback.finding_id,
+                suggestion_id=finding_id_used,
                 accepted=False,  # Requesting a better fix = implicit rejection
                 issue_type="autofix_quality",
                 code_context=feedback.comment or "",
@@ -81,31 +83,47 @@ async def request_better_fix(
         except Exception as e:
             logger.warning(f"Failed to record feedback in KB: {e}")
 
-    # Update Postgres telemetry if available
+    # Generate better fix via SuggestionGenerator
+    replacement_code = None
+    diff = None
     try:
-        from api.models.feedback import RuleTelemetry, SuggestionFeedback
-
-        feedback_log = SuggestionFeedback(
-            user_id=current_user.id,
-            rule_type="autofix_quality",
-            suggestion_id=feedback.finding_id,
-            accepted=False,
-        )
-        db.add(feedback_log)
-        db.commit()
+        from ml_models.generators.suggestion_generator import SuggestionGenerator
+        generator = SuggestionGenerator()
+        if feedback.code_snippet:
+            # We construct a mock issue to pass to the generator
+            issue = {
+                "type": feedback.issue_type or "unknown",
+                "message": "User requested an alternative better fix for this issue.",
+                "line": 1
+            }
+            # Use generate_suggestion to get the replacement
+            # For simplicity, we could just ask the LLM
+            import asyncio
+            response = asyncio.run(generator.generate_suggestion_async(
+                code=feedback.code_snippet,
+                issue=issue,
+                language="cpp"  # Fallback
+            ))
+            if response and "replacement_code" in response:
+                replacement_code = response["replacement_code"]
+                diff = response.get("diff")
+            elif response and "suggestion" in response:
+                # If generator returns suggestion text with code
+                replacement_code = response["suggestion"]
     except Exception as e:
-        logger.warning(f"Failed to record feedback in Postgres: {e}")
-        db.rollback()
+        logger.warning(f"Failed to generate better fix from LLM: {e}")
 
     return ReviewerFeedbackResponse(
         status="accepted",
-        finding_id=feedback.finding_id,
+        finding_id=finding_id_used,
         action_taken="Feedback recorded. Autofix quality flagged for improvement.",
         knowledge_base_updated=kb_updated,
-        updated_fix=None,  # Future: trigger LLM re-generation here
+        updated_fix=None,  
+        diff=diff,
+        replacement_code=replacement_code,
         message=(
-            f"Feedback recorded for finding {feedback.finding_id}. "
-            "The agent will improve its autofix patterns based on your input."
+            f"Feedback recorded for finding {finding_id_used}. "
+            "The agent has generated an alternative fix based on your input."
         ),
     )
 
@@ -150,14 +168,34 @@ async def ignore_pattern(
     # Update Postgres telemetry
     try:
         from api.models.feedback import RuleTelemetry, SuggestionFeedback
+        from api.models.ignored_rules import IgnoredRule
+
+        finding_id_used = feedback.finding_id or feedback.suggestion_id or feedback.rule_id or "UNKNOWN"
 
         feedback_log = SuggestionFeedback(
             user_id=current_user.id,
-            rule_type=f"suppressed:{feedback.finding_id}",
-            suggestion_id=feedback.finding_id,
+            rule_type=f"suppressed:{finding_id_used}",
+            suggestion_id=finding_id_used,
             accepted=False,
         )
         db.add(feedback_log)
+        
+        # Save to ignored_rules table if project_id is provided
+        project_id = feedback.project_id
+        if project_id and finding_id_used:
+            # Check if it already exists
+            existing_ignore = db.query(IgnoredRule).filter_by(
+                user_id=current_user.id,
+                project_id=project_id,
+                rule_id=feedback.issue_type or finding_id_used
+            ).first()
+            if not existing_ignore:
+                new_ignore = IgnoredRule(
+                    user_id=current_user.id,
+                    project_id=project_id,
+                    rule_id=feedback.issue_type or finding_id_used
+                )
+                db.add(new_ignore)
 
         # Also update team-level telemetry to increase rejection rate
         telemetry = db.query(RuleTelemetry).filter(

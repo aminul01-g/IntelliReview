@@ -432,8 +432,25 @@ class AIPatternDetector(Detector):
     # ─── Typed Language AI Patterns (Java/C/C++) ────────────────────
 
     def _check_typed_lang_ai_patterns(self, code: str, lines: List[str], language: str) -> List[Dict]:
-        """Java/C/C++ specific AI code detection."""
+        """Check AI patterns common to Java, C++, C#, etc."""
         issues = []
+        
+        # Check for hallucinated C++ APIs
+        if language in ("cpp", "c"):
+            hallucinated = [
+                r'std::string::split',
+                r'std::vector::contains', # Before C++23, often hallucinated by AI
+            ]
+            for i, line in enumerate(lines, 1):
+                for pattern in hallucinated:
+                    if re.search(pattern, line):
+                        issues.append({
+                            "type": "ai_hallucination",
+                            "severity": "high",
+                            "line": i,
+                            "message": f"Potential AI hallucination: '{pattern.replace('.*', '')}' does not exist in standard C++ (or requires C++23).",
+                            "suggestion": "Use standard algorithms like std::find or boost algorithms instead."
+                        })
 
         # Over-engineering: excessive class/interface count in a single file
         class_count = len(re.findall(r'\bclass\s+\w+', code))

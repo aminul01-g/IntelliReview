@@ -1,9 +1,9 @@
 # Build Stage
 FROM node:18-alpine as build-stage
 WORKDIR /app
-COPY dashboard/package*.json ./
+COPY frontend/package*.json ./
 RUN npm install
-COPY dashboard/ .
+COPY frontend/ .
 RUN npm run build
 
 # Production Stage

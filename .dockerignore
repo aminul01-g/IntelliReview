@@ -21,8 +21,6 @@ coverage.xml
 .mypy_cache
 .pytest_cache
 .hypothesis
-*.db
-*.sqlite3
 node_modules/
 npm-debug.log*
 yarn-debug.log*
@@ -33,3 +31,16 @@ yarn-error.log*
 .env.test.local
 .env.production.local
 chroma_db/
+frontend/node_modules/
+frontend/dist/
+nginx/
+docker-compose*.yml
+Dockerfile.backend
+Dockerfile.dev
+Dockerfile.frontend
+Dockerfile.worker
+PROGRESS.md
+docs/
+backend/tests/
+*.db
+*.sqlite3

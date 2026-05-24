@@ -1,41 +1,40 @@
-# Stage 1: Build the React frontend
-FROM node:20 as frontend-builder
-WORKDIR /app/dashboard
-COPY dashboard/package*.json ./
-RUN npm install
-COPY dashboard/ ./
+# ─── Stage 1: Build the React frontend ───
+FROM node:20-slim AS frontend-builder
+WORKDIR /app/frontend
+COPY frontend/package*.json ./
+RUN npm ci --production=false
+COPY frontend/ ./
 RUN npm run build
 
-# Stage 2: Build the FastAPI backend
+# ─── Stage 2: Python backend + serve SPA ───
 FROM python:3.11-slim
-WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
+# Install system deps (no postgresql-client needed for SQLite mode)
+RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
-    postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy files needed for Python dependencies
-COPY requirements.txt pyproject.toml ./
+WORKDIR /app
 
-# Install Python dependencies - try requirements.txt first, then pyproject.toml
-RUN pip install --no-cache-dir -r requirements.txt || pip install --no-cache-dir .
+# Install Python dependencies
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
 COPY . .
 
 # Copy built frontend from Stage 1
-COPY --from=frontend-builder /app/dashboard/dist /app/dashboard/dist
+COPY --from=frontend-builder /app/frontend/dist /app/frontend/dist
 
-# Create necessary directories
-RUN mkdir -p logs chroma_db
+# Create writable directories for HF Spaces (runs as uid 1000)
+RUN mkdir -p /app/logs /app/data /app/scratch && \
+    chmod -R 777 /app/logs /app/data /app/scratch
 
-# Verify frontend build exists
-RUN ls -la /app/dashboard/dist/ || { echo "ERROR: Frontend dist missing!"; exit 1; }
+# Verify frontend build
+RUN ls -la /app/frontend/dist/ || { echo "ERROR: Frontend dist missing!"; exit 1; }
 
-# Expose HF Spaces default port
+# HF Spaces default port
 EXPOSE 7860
 
-# Run the application
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "7860"]
+# Run the application on port 7860
+CMD ["uvicorn", "backend.api.main:app", "--host", "0.0.0.0", "--port", "7860"]

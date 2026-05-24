@@ -1,0 +1,118 @@
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+import hashlib
+
+from fastapi import Depends, HTTPException, Security, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, APIKeyHeader
+from jose import JWTError, jwt
+from passlib.context import CryptContext
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.api.database import get_async_db
+from backend.api.models import User, ApiKey
+from backend.config.settings import settings
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+security_bearer = HTTPBearer(auto_error=False)
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def hash_password(password: str) -> str:
+    return pwd_context.hash(password)
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    try:
+        return pwd_context.verify(plain_password, hashed_password)
+    except Exception:
+        return False
+
+
+def create_access_token(email: str, expires_delta: Optional[timedelta] = None) -> str:
+    if expires_delta:
+        expire = datetime.now(timezone.utc) + expires_delta
+    else:
+        expire = datetime.now(timezone.utc) + timedelta(hours=settings.JWT_EXPIRY_HOURS)
+
+    to_encode = {"sub": email, "exp": expire.timestamp()}
+    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    return encoded_jwt
+
+
+def create_refresh_token(email: str) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRY_DAYS)
+    to_encode = {"sub": email, "exp": expire.timestamp(), "refresh": True}
+    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    return encoded_jwt
+
+
+def verify_token(token: str) -> Optional[str]:
+    """Verify a token and return the email if valid."""
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+        email: str = payload.get("sub")
+        if email is None:
+            return None
+        # Check expiration
+        exp = payload.get("exp")
+        if exp and datetime.now(timezone.utc).timestamp() > exp:
+            return None
+        return email
+    except JWTError:
+        return None
+
+
+def generate_raw_api_key() -> str:
+    """Generates a random secure API Key prefixed with ir_."""
+    return f"ir_{secrets.token_urlsafe(32)}"
+
+
+def hash_api_key(api_key: str) -> str:
+    """Hashes the API Key for secure database storage."""
+    return hashlib.sha256(api_key.encode()).hexdigest()
+
+
+async def get_current_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
+    api_key: Optional[str] = Depends(api_key_header),
+    db: AsyncSession = Depends(get_async_db),
+) -> User:
+    """FastAPI dependency for authenticating incoming requests via JWT or API Key."""
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    # 1. Try Authenticating via CLI API Key
+    if api_key:
+        hashed_key = hash_api_key(api_key)
+        stmt = select(ApiKey).where(ApiKey.key_hash == hashed_key)
+        result = await db.execute(stmt)
+        db_key = result.scalar_one_or_none()
+        if db_key:
+            user_stmt = select(User).where(User.id == db_key.user_id)
+            user_result = await db.execute(user_stmt)
+            user = user_result.scalar_one_or_none()
+            if user:
+                return user
+        raise credentials_exception
+
+    # 2. Try Authenticating via JWT Bearer Token
+    if not credentials:
+        raise credentials_exception
+
+    token = credentials.credentials
+    email = verify_token(token)
+    if email is None:
+        raise credentials_exception
+
+    stmt = select(User).where(User.email == email)
+    result = await db.execute(stmt)
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise credentials_exception
+
+    return user

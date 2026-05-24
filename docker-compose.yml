@@ -60,8 +60,8 @@ services:
   # Dashboard (Frontend)
   dashboard:
     build:
-      context: ./dashboard
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: Dockerfile.frontend
     container_name: intellireview_dashboard
     ports:
       - "3000:80"
@@ -115,9 +115,9 @@ services:
   celery_worker:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.worker
     container_name: intellireview_celery
-    command: celery -A api.celery_app worker --loglevel=info
+    command: celery -A backend.api.celery_app worker --loglevel=info
     environment:
       - POSTGRES_USER=intellireview
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-password}
@@ -137,26 +137,6 @@ services:
       - redis
       - postgres
       - mongodb
-    networks:
-      - intellireview_network
-    restart: unless-stopped
-
-  # Analysis History Service (Go + GraphQL + TimescaleDB aggregation)
-  analysis-history:
-    build:
-      context: ./services/analysis-history
-      dockerfile: Dockerfile
-    container_name: intellireview_analysis_history
-    environment:
-      - DATABASE_URL=postgresql://intellireview:${POSTGRES_PASSWORD:-password}@postgres:5432/intellireview_db
-      - AGGREGATION_INTERVAL=5m
-      - LOG_LEVEL=info
-      - PORT=4000
-    ports:
-      - "4000:4000"
-    depends_on:
-      postgres:
-        condition: service_healthy
     networks:
       - intellireview_network
     restart: unless-stopped

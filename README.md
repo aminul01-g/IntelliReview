@@ -11,264 +11,362 @@ license: mit
 ---
 
 <div align="center">
-  <img src="./dashboard/public/vite.svg" alt="IntelliReview Logo" width="100" />
-  <h1>IntelliReview</h1>
-  <p><strong>The Quality Gate for AI-Generated Code</strong></p>
-  <p>An enterprise-grade, agentic code review platform that combines deterministic static analysis with multi-model AI reasoning to detect vulnerabilities, track technical debt, and enforce architectural standards in real-time.</p>
+  <h1>🛡️ IntelliReview</h1>
+  <p><strong>Enterprise AI-Assisted Code Review Platform</strong></p>
+  <p>
+    A hybrid code intelligence system combining deterministic AST static analysis with
+    multi-agent LLM pipelines to automate security vulnerability detection, code quality
+    assessment, and maintainability analysis across polyglot codebases.
+  </p>
+
+  <p>
+    <img src="https://img.shields.io/badge/Python-3.12-blue?logo=python" />
+    <img src="https://img.shields.io/badge/FastAPI-0.111-009688?logo=fastapi" />
+    <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react" />
+    <img src="https://img.shields.io/badge/LLM-Groq%20%7C%20Gemini-orange" />
+    <img src="https://img.shields.io/badge/Tests-46%20passed-brightgreen" />
+    <img src="https://img.shields.io/badge/License-MIT-lightgrey" />
+  </p>
 </div>
-
-<hr />
-
-## 🌟 Overview
-
-The software development lifecycle has fundamentally changed. AI coding assistants (like Copilot, Cursor, and ChatGPT) have dramatically accelerated code generation, allowing teams to ship features faster than ever. However, this speed comes at a cost: AI models frequently hallucinate, introduce subtle security vulnerabilities (like SQL injection or insecure API configurations), and accumulate architectural "technical debt" by ignoring enterprise-specific design patterns.
-
-**IntelliReview** is designed to solve this exact problem. It acts as an automated, highly intelligent **Quality Gate** that sits between code generation and deployment. Instead of relying purely on simple linting, IntelliReview uses a **Hybrid Reasoning Engine** that pairs deterministic AST (Abstract Syntax Tree) parsing with context-aware, specialized LLM agents. It automatically reviews Pull Requests, filters false positives, suggests actionable fixes, and learns from your team's feedback to continuously improve its accuracy.
-
-## ✨ Key Features
-
-- **🤖 Hybrid Reasoning Engine:** Fuses the precision of deterministic static analysis (linters/AST parsers) with the semantic understanding of Large Language Models to catch bugs that traditional tools miss.
-- **🛡️ Severity Orchestrator:** A multi-agent consensus algorithm that accurately categorizes issues (INFO, LOW, MEDIUM, HIGH, CRITICAL) and aggressively filters out noise and false positives.
-- **🔄 Continuous Learning Loop:** The system learns organically. When developers accept or reject AI suggestions, the system updates its `rule_telemetry` to adjust prompt context and rule weights dynamically over time.
-- **📊 Technical Debt Tracking:** Quantifies maintenance burden by calculating a longitudinal `Tech Debt Ratio (TDR)` across all projects and teams.
-- **🎨 Premium Dashboard:** A sleek, dynamic React dashboard with a dark/light mode Theme Engine, a global command palette (⌘K) for rapid navigation, and exportable data capabilities (Markdown/JSON).
-- **🔌 MCP Integration:** Built-in support for the Model Context Protocol (MCP), allowing seamless integration with IDEs and other local agentic workflows.
 
 ---
 
-## 📸 Dashboard Gallery
+## Overview
 
-<div align="center">
-  <img src="./docs/assets/animated-login.png" alt="Animated Typewriter Login Demo" width="800" />
-  <p><em>Real-time typewriter code analysis demo detecting vulnerabilities live.</em></p>
+IntelliReview provides engineering teams with a unified code review layer that operates at two speeds:
 
-  <img src="./docs/assets/dashboard-dark.png" alt="Dark Mode Dashboard" width="800" />
-  <p><em>Premium Command Center tracking longitudinal telemetry and system health.</em></p>
+1. **Deterministic phase** — language-specific AST parsers scan for CWE security patterns, cyclomatic complexity, and code duplication in milliseconds.
+2. **AI phase** — specialist LLM agents (Security, Quality, Tech Debt) perform contextual deep-analysis and generate drop-in code fix suggestions.
 
-  <img src="./docs/assets/command-palette.png" alt="Command Palette" width="800" />
-  <p><em>Global fuzzy-search Command Palette (⌘K) for rapid platform navigation.</em></p>
-  
-  <img src="./docs/assets/dashboard-light.png" alt="Light Mode Dashboard" width="800" />
-  <p><em>Dynamic Theme Engine seamlessly switching the UI to light mode.</em></p>
-</div>
+A telemetry feedback loop tracks accept/reject decisions per rule and adjusts severity scores over time, progressively reducing false-positive noise.
+
+---
+
+## ✨ Features
+
+| Feature | Description |
+|---|---|
+| **Multi-language AST Scanning** | Python, JavaScript, C++, and Java parsers with normalised node output |
+| **Security Detection** | CWE pattern matching (CWE-78, CWE-89, CWE-22) via rule dictionaries |
+| **Complexity Analysis** | Cyclomatic complexity calculation with configurable thresholds |
+| **Duplication Detection** | Shingling + Jaccard similarity for near-duplicate block detection |
+| **AI Multi-Agent Review** | Parallel Groq (Llama 3.3-70b) and Gemini Pro agents for contextual analysis |
+| **Fix Generation** | Drop-in code patches displayed in Monaco Editor diff view |
+| **Custom Rules Studio** | YAML rule compiler evaluated at runtime against AST and regex patterns |
+| **Telemetry Feedback Loop** | Accept/reject signals re-rank per-rule severity via PatternLearner |
+| **Research Dashboard** | AI-powered hypothesis generation and code research panel |
+| **Scan History** | Paginated history of all analyses with issue breakdowns |
+| **JWT + API Key Auth** | Bearer token auth for the web UI; SHA-256 hashed API keys for CLI/CI |
+| **Dark / Light Theme** | Full glassmorphic SPA with theme context switching |
 
 ---
 
 ## 🏗️ Architecture
 
-IntelliReview operates on a highly scalable, event-driven architecture designed to process thousands of lines of code efficiently:
+```
+┌─────────────────────────────────────────────────────┐
+│                  React 18 SPA (Vite)                │
+│  Dashboard · Review Engine · Rules Studio · Metrics │
+│  Research · Scan History · Profile · Settings       │
+└───────────────────────┬─────────────────────────────┘
+                        │  REST / JSON (Axios + interceptors)
+┌───────────────────────▼─────────────────────────────┐
+│               FastAPI  (backend/api/)               │
+│  /auth  /projects  /analysis  /rules  /metrics      │
+│  /feedback  /api-keys  /audit-logs  /research       │
+└──────┬──────────────┬──────────────┬────────────────┘
+       │              │              │
+┌──────▼──────┐ ┌─────▼──────┐ ┌────▼────────────────┐
+│ AST Engine  │ │  ML Layer  │ │  SQLite / PostgreSQL │
+│ (analyzer/) │ │(ml_models/)│ │  (SQLAlchemy 2.0)   │
+└─────────────┘ └────────────┘ └─────────────────────┘
+       │              │
+┌──────▼──────────────▼──────────────┐
+│  Celery + Redis  /  BackgroundTasks │
+│  (async task queue with fallback)  │
+└─────────────────────────────────────┘
+```
 
-1. **API Gateway & Orchestrator:** Receives code snippets or GitHub/GitLab webhooks. It handles authentication, project mapping, and manages the lifecycle of an `Analysis` job.
-2. **Parser Worker (Deterministic Phase):** Extracts raw code, generates AST diffs, and maps exact line numbers. It extracts semantic context (functions, classes, dependencies) to feed to the AI.
-3. **Agentic Review Engine (Probabilistic Phase):** Specialized LLM agents (e.g., a "Security Agent", a "Performance Agent", a "Style Agent") evaluate the code context. 
-4. **Severity & Consensus Node:** Aggregates findings from all agents, resolves conflicts, and assigns confidence scores before committing the results to the database.
-5. **Learning Subsystem:** Processes developer feedback asynchronously to update the global telemetry matrix.
-
-## 🧩 System Components
-
-- **Backend (`api/`):** A high-performance Python FastAPI server acting as the central nervous system.
-- **Frontend (`dashboard/`):** A rich React Single Page Application (SPA) providing thesis-grade data visualization.
-- **Workers:** Asynchronous background tasks (simulated or Celery-based depending on scale) that handle heavy LLM inference without blocking the API.
-- **MCP Server:** An implementation of the Model Context Protocol that allows external IDE tools to query IntelliReview's historical scan data and rulesets.
+---
 
 ## 💻 Tech Stack
 
-**Backend & AI Orchestration:**
-- Python 3.10+
-- FastAPI (High-performance async API)
-- SQLAlchemy (ORM)
-- SQLite (Local fallback) / PostgreSQL (Production)
-- LangChain & Hugging Face Hub (LLM Orchestration / Open-source models)
+### Backend
+| Component | Technology |
+|---|---|
+| Web Framework | FastAPI 0.111 (async) |
+| ORM | SQLAlchemy 2.0 async + aiosqlite |
+| Validation | Pydantic v2 |
+| Authentication | python-jose (JWT HS256) + native bcrypt |
+| Task Queue | Celery + Redis (BackgroundTasks fallback) |
+| LLM — Primary | Groq API · `llama-3.3-70b-versatile` |
+| LLM — Secondary | Google Gemini Pro (`google-genai` SDK) |
+| Rate Limiting | SlowAPI |
+| Testing | pytest 8 (46 tests) |
+| Linting | Ruff |
 
-**Frontend & UX:**
-- React 18 & Vite
-- TypeScript
-- Tailwind CSS (Styling & Theme Engine)
-- Recharts (Data Visualizations)
-- Lucide React (Icons)
-- Radix UI (Accessible primitive components)
+### Frontend
+| Component | Technology |
+|---|---|
+| Framework | React 18 + Vite |
+| Language | TypeScript |
+| Styling | Tailwind CSS |
+| Code Editor | Monaco Editor (diff view) |
+| Charts | Recharts |
+| Icons | Lucide React |
+| HTTP Client | Axios with auto token-refresh interceptor |
+
+### Infrastructure
+| Component | Technology |
+|---|---|
+| Container | Docker multi-stage build |
+| Deployment | Hugging Face Spaces (port 7860) |
+| Database (default) | SQLite via `sqlite+aiosqlite:///./intellireview.db` |
+| Database (production) | PostgreSQL |
+| CI/CD | GitHub Actions (lint → test → Docker build) |
+
+---
+
+## 📁 Project Structure
+
+```
+intellireview/
+├── backend/
+│   ├── api/                    # FastAPI routers and middleware
+│   │   ├── main.py             # App factory, SPA hosting, DB init
+│   │   ├── auth.py             # JWT & bcrypt authentication
+│   │   ├── routes/             # projects, analysis, rules, feedback...
+│   │   └── models/             # SQLAlchemy ORM models
+│   ├── analyzer/               # Code analysis engine
+│   │   ├── parsers/            # AST parsers (Python, JS, C++, Java)
+│   │   ├── detectors/          # Security, complexity, duplication
+│   │   └── rules/              # Custom YAML rule compiler
+│   ├── ml_models/              # AI orchestration
+│   │   ├── generators/         # SuggestionGenerator (Groq / Gemini)
+│   │   ├── orchestrator/       # MultiAgentOrchestrator
+│   │   └── pattern_learner.py  # Per-rule acceptance rate tracker
+│   ├── config/
+│   │   └── settings.py         # Pydantic Settings (env-var driven)
+│   └── tests/                  # 46-test pytest suite
+├── frontend/
+│   ├── src/
+│   │   ├── pages/              # Dashboard, ReviewEngine, RulesStudio...
+│   │   ├── components/         # SuggestionCard, MetricChart, DiffViewer...
+│   │   └── context/            # AuthContext, ThemeContext
+│   └── dist/                   # Built SPA (served by FastAPI)
+├── docs/
+│   ├── generate_docs.py        # PDF + Markdown doc generator (fpdf2)
+│   ├── project_proposal.md/pdf
+│   └── project_report.md/pdf
+├── Dockerfile                  # Multi-stage: node build + python serve
+├── docker-compose.yml
+└── requirements.txt
+```
 
 ---
 
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Python 3.10 or higher
-- Node.js 18 or higher
-- Hugging Face API Token (for LLM analysis)
 
-### Installation
+- Python 3.11 or 3.12
+- Node.js 20+
+- A [Groq API key](https://console.groq.com/) (free tier available)
+- *(Optional)* A Google Gemini API key
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/your-org/intellireview.git
-   cd intellireview
-   ```
+### Local Development
 
-2. **Backend Setup:**
-   ```bash
-   # Create and activate virtual environment
-   python -m venv .venv
-   source .venv/bin/activate  # On Windows use: .venv\Scripts\activate
+```bash
+# 1. Clone
+git clone https://github.com/aminul01-g/intellireview.git
+cd intellireview
 
-   # Install dependencies
-   pip install -r requirements.txt
+# 2. Backend — create venv and install deps
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 
-   # Set environment variables
-   export HUGGINGFACEHUB_API_TOKEN="your_hf_token_here"
-   export JWT_SECRET="your_jwt_secret"
-   ```
+# 3. Configure environment
+cp .env.example .env
+# Edit .env — minimum required keys:
+#   SECRET_KEY=<random 32-char string>
+#   LLM_PROVIDER=groq
+#   GROQ_API_KEY=<your-groq-key>
+#   GROQ_MODEL_NAME=llama-3.3-70b-versatile
 
-3. **Frontend Setup:**
-   ```bash
-   cd dashboard
-   npm install
-   npm run build
-   cd ..
-   ```
+# 4. Frontend build
+cd frontend
+npm install
+npm run build
+cd ..
 
-4. **Running the Unified Server:**
-   ```bash
-   # Start the FastAPI server (which automatically serves the built React frontend)
-   python -m uvicorn api.main:app --host 0.0.0.0 --port 7860
-   ```
+# 5. Start the unified server
+uvicorn backend.api.main:app --host 0.0.0.0 --port 7860 --reload
+```
 
-5. **Access the Application:**
-   Open your browser and navigate to `http://localhost:7860`.
-   - **Default Admin Login:** Username: `admin` / Password: `admin123`
+Open **http://localhost:7860** — the FastAPI server also serves the built React SPA.
+
+Interactive API docs: **http://localhost:7860/docs**
 
 ---
 
-## 📖 Usage
+## 🐳 Docker
 
-### API Endpoints
-IntelliReview exposes a comprehensive REST API. Swagger documentation is available at `http://localhost:7860/docs`.
-- `POST /api/v1/analysis/analyze`: Submit code snippets, files, or entire project zip files for immediate AI review.
-- `GET /api/v1/analysis/history`: Retrieve paginated past scans and reports.
-- `POST /api/v1/analysis/{analysis_id}/feedback`: Submit accept/reject feedback on specific findings to train the learning loop.
+```bash
+# Build and run (SQLite, no external DB required)
+docker build -t intellireview .
+docker run -p 7860:7860 \
+  -e SECRET_KEY=your-secret \
+  -e LLM_PROVIDER=groq \
+  -e GROQ_API_KEY=your-groq-key \
+  intellireview
+```
 
-### Dashboard Operations
-The dashboard allows Engineering Managers and Security Researchers to:
-- **Analyze Code:** Paste raw code or upload files directly into the Review Engine.
-- **Track Metrics:** Monitor Team Velocity and AI Suggestion Acceptance rates over time.
-- **Export Reports:** Generate downloadable Markdown and JSON analysis reports directly from the Scan History view.
+For a full production stack (PostgreSQL + Redis + Celery workers):
 
-### Webhook Setup (GitHub/GitLab)
-Configure your CI/CD pipeline (e.g., GitHub Actions) to send Pull Request payload events to IntelliReview's `/api/v1/analysis/analyze` endpoint. The platform will automatically extract diffs, run the review agents, and can be configured to post comments directly back to the PR.
-
-### MCP Integration
-IntelliReview serves as an MCP resource. You can configure your local Cursor or VSCode agent to connect to the IntelliReview MCP server, allowing your local editor agent to check code against your organization's centrally managed IntelliReview rulesets before you even commit.
+```bash
+cp .env.example .env  # fill in production secrets
+docker-compose -f docker-compose.prod.yml up --build
+```
 
 ---
 
-## 🧠 How It Works
+## ☁️ Hugging Face Spaces Deployment
 
-1. **AST Diff Mapping:** When code is submitted, IntelliReview doesn't just pass strings to an LLM. It parses the Abstract Syntax Tree (AST) to understand the structure. If it's a pull request, it maps the exact line changes.
-2. **Agentic Orchestration:** The code context is distributed to a swarm of specialized LLM agents. A "Security Expert" agent looks for OWASP Top 10 vulnerabilities, while a "Clean Code Expert" evaluates maintainability.
-3. **Severity Orchestrator:** The responses from the agents are aggregated. The orchestrator checks for consensus. If an issue is flagged as `CRITICAL`, the system requires a high confidence score to avoid blocking builds with false positives.
-4. **Learning Loop:** As developers review the findings, they can click "Accept" or "Reject". This telemetry is fed back into the system, dynamically adjusting the prompt contexts and rule heuristics for future scans.
+This repo is configured for zero-config deployment on [Hugging Face Spaces](https://huggingface.co/spaces):
 
-## 📈 Evaluation & Metrics
+1. Fork or push this repo to your HF Space.
+2. Add the following **Repository Secrets** in Space Settings:
 
-IntelliReview quantifies codebase health using a proprietary **Tech Debt Ratio (TDR)**. 
-- **TDR Definition:** A dynamic score based on the severity of unaddressed issues, the cyclomatic complexity of the affected code, and the historical velocity of the team in addressing technical debt.
-- **Feedback Loop Effectiveness:** The dashboard tracks the "AI Suggestion Acceptance Rate." A rising acceptance rate indicates the Continuous Learning Loop is successfully tuning the model's output to match the specific architectural preferences of your team.
+| Secret | Value |
+|---|---|
+| `SECRET_KEY` | Any random 32-char string |
+| `LLM_PROVIDER` | `groq` |
+| `GROQ_API_KEY` | Your Groq API key |
+| `GROQ_MODEL_NAME` | `llama-3.3-70b-versatile` |
+
+3. The Space builds automatically via the multi-stage `Dockerfile` and starts on port **7860**.
+
+---
+
+## 🔑 Environment Variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `SECRET_KEY` | *(required)* | JWT signing secret |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./intellireview.db` | Database connection string |
+| `LLM_PROVIDER` | `groq` | `groq` or `google` |
+| `GROQ_API_KEY` | — | Groq API key |
+| `GROQ_MODEL_NAME` | `llama-3.3-70b-versatile` | Groq model identifier |
+| `GOOGLE_API_KEY` | — | Google Gemini API key |
+| `REDIS_URL` | `redis://localhost:6379` | Redis for Celery (optional) |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | JWT access token lifetime |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | JWT refresh token lifetime |
+
+---
+
+## 📡 API Reference
+
+All endpoints are prefixed `/api/v1`. Full Swagger UI at `/docs`.
+
+### Authentication
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/auth/register` | Register a new user |
+| `POST` | `/auth/login` | Login → access + refresh tokens |
+| `POST` | `/auth/refresh` | Rotate access token using refresh token |
+| `POST` | `/auth/api-keys` | Create a CLI/CI API key |
+
+### Projects & Analysis
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/projects` | Create a project |
+| `GET` | `/projects` | List user projects |
+| `POST` | `/analysis/analyze` | Submit code for review |
+| `GET` | `/analysis/history` | Paginated scan history |
+| `GET` | `/analysis/{id}` | Fetch a specific analysis result |
+| `POST` | `/analysis/{id}/feedback` | Submit ACCEPT / REJECT feedback |
+
+### Rules & Metrics
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/rules` | Create a custom YAML rule |
+| `GET` | `/rules` | List all custom rules |
+| `GET` | `/metrics` | Aggregated platform metrics |
+| `GET` | `/audit-logs` | Paginated audit trail |
+
+---
+
+## 🧪 Testing
+
+```bash
+# Run full test suite
+PYTHONPATH=. .venv/bin/pytest
+
+# With coverage
+PYTHONPATH=. .venv/bin/pytest --cov=backend --cov-report=term-missing
+```
+
+Current status: **46 passed, 1 warning** (4.97 s)
+
+| Module | Tests |
+|---|---|
+| `test_auth.py` | 8 |
+| `test_routes.py` | 7 |
+| `test_scanners.py` | 11 |
+| `test_custom_rules.py` | 7 |
+| `test_orchestrator.py` | 3 |
+| `test_pattern_learner.py` | 2 |
+| `test_suggestion_generator.py` | 10 |
+
+---
+
+## 📄 Documentation
+
+Auto-generated docs live in `docs/`:
+
+| File | Description |
+|---|---|
+| `docs/project_proposal.md` / `.pdf` | Project proposal — scope, architecture, phases |
+| `docs/project_report.md` / `.pdf` | Full academic project report |
+
+Regenerate at any time:
+
+```bash
+python docs/generate_docs.py
+```
 
 ---
 
 ## 🛣️ Roadmap
 
-The strategic vision for IntelliReview is divided into four distinct phases:
-
-- **Phase 1: Foundation (Current)**
-  - Core API engine, Hybrid Reasoning, multi-agent orchestrator, premium React dashboard, SQLite persistence, and basic report generation.
-- **Phase 2: Scale & Integrate**
-  - Advanced CI/CD integration plugins (GitHub Actions, GitLab CI bots).
-  - Production PostgreSQL migration and Redis caching layer.
-  - Expanded MCP toolset for deep IDE integration.
-- **Phase 3: Deep Customization**
-  - Custom fine-tuned local models (Llama 3 / Mistral) to completely eliminate data egress.
-  - Enterprise SSO/SAML support.
-  - Cross-repository dependency and vulnerability tracking.
-- **Phase 4: Autonomous Operations**
-  - Autonomous remediation agents capable of automatically generating Pull Requests to fix detected issues.
-  - Zero-configuration auto-scaling infrastructure.
-
----
-
-## 📊 Observability Stack
-
-IntelliReview includes a production-grade observability suite:
-
-- **Prometheus Metrics**: Exposed at `/api/v1/metrics`
-  - `http_requests_total` - Request count by method/endpoint/status
-  - `http_request_duration_seconds` - Latency histogram
-  - `celery_tasks_total` - Background task status
-  - `llm_call_duration_seconds` - AI provider latency
-  - `analysis_queue_size` - Current queue depth
-
-- **Structured Logging**: JSON-formatted logs with request IDs
-  - Configured via `api/logging.py` using `structlog`
-  - Includes request_id, user_id, analysis_id for traceability
-
-- **Health Probes**:
-  - `/health/live` - Liveness probe (always 200)
-  - `/health/ready` - Readiness probe (checks DB + Redis)
-
-## 🔄 CI/CD Pipeline
-
-The project uses GitHub Actions for continuous integration and deployment:
-
-1. **Lint & Test**: Runs `ruff`, `mypy`, and `pytest` on every PR
-2. **Build & Push**: On merge to `main`, builds and pushes Docker images to GHCR:
-   - `ghcr.io/{owner}/intellireview/backend:latest`
-   - `ghcr.io/{owner}/intellireview/worker:latest`
-   - `ghcr.io/{owner}/intellireview/frontend:latest`
-
-See `.github/workflows/ci.yml` for full configuration.
-
-## 🚀 Production Deployment
-
-> **Note:** Redis is optional for single-user / demo mode (where the system falls back to FastAPI `BackgroundTasks`). For production with multiple workers, Redis must be running and `REDIS_URL` set.
-
-To deploy IntelliReview in production:
-
-1. **Configure Environment**:
-   ```bash
-   cp .env.example .env.prod
-   # Edit .env.prod with your secrets (DATABASE_PASSWORD, SECRET_KEY, etc.)
-   ```
-
-2. **Start Stack**:
-   ```bash
-   docker-compose -f docker-compose.prod.yml up --build
-   ```
-
-3. **Services**:
-   - **Backend**: `http://localhost:8000`
-   - **Frontend**: `http://localhost:80` (nginx)
-   - **PostgreSQL**: `localhost:5432`
-   - **Redis**: `localhost:6379`
-
-4. **Verify Health**:
-   ```bash
-   curl http://localhost:8000/health
-   curl http://localhost:8000/health/ready
-   curl http://localhost:8000/api/v1/metrics
-   ```
+- [ ] **GitHub App** — native PR commenting via webhooks
+- [ ] **WebSocket streaming** — real-time LLM review chunk delivery
+- [ ] **LangGraph integration** — full state-machine agent orchestration
+- [ ] **Diff-only mode** — restrict analysis to changed lines in PRs
+- [ ] **RBAC** — organisation-level role-based access control
+- [ ] **PostgreSQL migration guide** — production hardening docs
 
 ---
 
 ## 🤝 Contributing
 
-We welcome contributions from the community! Please see our `CONTRIBUTING.md` file for guidelines on how to submit pull requests, report bugs, and suggest architectural enhancements.
+1. Fork the repo and create a feature branch: `git checkout -b feat/my-feature`
+2. Make changes and add tests where appropriate
+3. Ensure `PYTHONPATH=. pytest` passes and `ruff check .` is clean
+4. Open a pull request with a clear description
+
+---
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the `LICENSE` file for details.
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
 
-## Acknowledgements
+---
 
-- Built with modern tooling including **FastAPI**, **React**, **Vite**, and **Tailwind CSS**.
-- Powered by open-weight models via **Hugging Face** and orchestration by **LangChain**.
-- UI primitives inspired by **shadcn/ui** and **Lucide Icons**.
+<div align="center">
+  <sub>Built with FastAPI · React 18 · Groq · Google Gemini · SQLAlchemy 2.0</sub>
+</div>

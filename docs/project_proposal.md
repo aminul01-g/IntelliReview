@@ -1,12 +1,6 @@
 # Project Proposal: IntelliReview
 ## Modern AI-Assisted Code Review Platform
 
-**Date:** May 2026  
-**Status:** Completed & Staged  
-**Author:** Antigravity (Google DeepMind Advanced Agentic Coding)
-
----
-
 ### 1. Executive Summary
 Software review remains one of the largest bottlenecks in modern software development. While deterministic static analysis tools are fast, they lack context and produce high volumes of noise (false positives). Conversely, peer review provides high-quality signal but introduces substantial calendar delays. 
 

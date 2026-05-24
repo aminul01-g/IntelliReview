@@ -27,7 +27,14 @@ const Register: React.FC = () => {
       await register(email, password);
       navigate('/dashboard');
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to create account. Email might already exist.');
+      const detail = err.response?.data?.detail;
+      if (typeof detail === 'string') {
+        setError(detail);
+      } else if (Array.isArray(detail)) {
+        setError(detail.map((d: any) => `${d.loc?.[1] || d.loc?.[0] || 'input'}: ${d.msg}`).join(', '));
+      } else {
+        setError('Failed to create account. Email might already exist.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -80,6 +87,7 @@ const Register: React.FC = () => {
               <input
                 type="password"
                 required
+                minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -95,6 +103,7 @@ const Register: React.FC = () => {
               <input
                 type="password"
                 required
+                minLength={8}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="••••••••"

@@ -38,7 +38,7 @@ class Settings(BaseSettings):
 
     # Groq AI
     GROQ_API_KEY: Optional[str] = None
-    GROQ_MODEL_NAME: str = "llama3-70b-8192"
+    GROQ_MODEL_NAME: str = "llama-3.3-70b-versatile"
 
     # Hugging Face
     HUGGINGFACE_API_KEY: Optional[str] = None

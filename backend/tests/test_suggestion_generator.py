@@ -98,7 +98,7 @@ async def test_call_groq_httpx_success():
     with patch("backend.ml_models.generators.suggestion_generator.settings") as mock_settings:
         mock_settings.LLM_PROVIDER = "groq"
         mock_settings.GROQ_API_KEY = "groq-key-123"
-        mock_settings.GROQ_MODEL_NAME = "llama3-70b-8192"
+        mock_settings.GROQ_MODEL_NAME = "llama-3.3-70b-versatile"
         gen = SuggestionGenerator()
 
         mock_response = MagicMock()
@@ -123,7 +123,7 @@ async def test_call_groq_httpx_failure():
     with patch("backend.ml_models.generators.suggestion_generator.settings") as mock_settings:
         mock_settings.LLM_PROVIDER = "groq"
         mock_settings.GROQ_API_KEY = "groq-key-123"
-        mock_settings.GROQ_MODEL_NAME = "llama3-70b-8192"
+        mock_settings.GROQ_MODEL_NAME = "llama-3.3-70b-versatile"
         gen = SuggestionGenerator()
 
         mock_response = MagicMock()

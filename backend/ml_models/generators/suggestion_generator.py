@@ -15,7 +15,7 @@ class SuggestionGenerator:
         self.gemini_key = settings.GOOGLE_API_KEY
         self.gemini_model = settings.GOOGLE_MODEL_NAME or "gemini-pro"
         self.groq_key = settings.GROQ_API_KEY
-        self.groq_model = settings.GROQ_MODEL_NAME or "llama3-70b-8192"
+        self.groq_model = settings.GROQ_MODEL_NAME or "llama-3.3-70b-versatile"
 
     async def _call_gemini(self, prompt: str, system_instruction: str = "") -> str:
         """Dynamically routes the prompt to the configured primary LLM provider."""

@@ -31,6 +31,8 @@ license: mit
 
 ---
 
+**[Live demo on Hugging Face Spaces](https://huggingface.co/spaces/aminul01-hg/IntelliReview)**
+
 ## Overview
 
 IntelliReview provides engineering teams with a unified code review layer that operates at two speeds:

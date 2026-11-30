@@ -267,6 +267,14 @@ This repo is configured for zero-config deployment on [Hugging Face Spaces](http
 
 ---
 
+## 🔒 Security
+
+- `SECRET_KEY` is required and must be a random 32+ character value (generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Placeholder values are rejected at startup, and the app will not start without a key set.
+- Never commit private keys, certificates, or `.env` files. TLS certificates are not bundled: the included nginx config serves HTTP only, so if you need HTTPS, terminate TLS in front of it (reverse proxy / load balancer) and keep any certificates outside the repository.
+- CI runs [gitleaks](https://github.com/gitleaks/gitleaks) on every push and pull request to catch committed secrets.
+
+---
+
 ## 📡 API Reference
 
 All endpoints are prefixed `/api/v1`. Full Swagger UI at `/docs`.

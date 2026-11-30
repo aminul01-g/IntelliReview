@@ -57,3 +57,10 @@ yarn-error.log*
 .DS_Store
 Thumbs.dbscratch/fastapi_test.py
 strategic_roadmap.md
+
+# Secrets — never commit private keys, certificates, or credentials
+*.key
+*.pem
+*.p12
+*.pfx
+nginx/ssl/

@@ -1,5 +1,6 @@
 import os
 from typing import Optional
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,11 +22,27 @@ class Settings(BaseSettings):
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
 
     # Security
-    SECRET_KEY: str = "your-super-secret-key-change-in-production-12345"
+    # SECRET_KEY has no default: the app refuses to start without one.
+    # Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"
+    SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRY_HOURS: int = 24
     REFRESH_TOKEN_EXPIRY_DAYS: int = 7
     PASSWORD_MIN_LENGTH: int = 8
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def _reject_placeholder_secret(cls, value: str) -> str:
+        if not value or len(value) < 32:
+            raise ValueError("SECRET_KEY must be at least 32 characters")
+        if value in {
+            "your-super-secret-key-change-in-production-12345",
+            "your-super-secret-key-change-in-production",
+            "change-me",
+            "secret",
+        }:
+            raise ValueError("SECRET_KEY must not be a placeholder value")
+        return value
 
     # GitHub OAuth
     GITHUB_CLIENT_ID: Optional[str] = None

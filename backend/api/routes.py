@@ -1,4 +1,3 @@
-import os
 import uuid
 import time
 import hashlib
@@ -117,7 +116,7 @@ async def refresh(data: Dict[str, str], db: AsyncSession = Depends(get_async_db)
 
     from jose import jwt, JWTError
     try:
-        payload = jwt.decode(refresh_token, os.environ.get("SECRET_KEY", "your-super-secret-key-change-in-production-12345"), algorithms=["HS256"])
+        payload = jwt.decode(refresh_token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
         email = payload.get("sub")
         is_refresh = payload.get("refresh")
         if not email or not is_refresh:

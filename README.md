@@ -14,7 +14,7 @@ license: mit
   <h1>🛡️ IntelliReview</h1>
   <p><strong>Enterprise AI-Assisted Code Review Platform</strong></p>
   <p>
-    A hybrid code intelligence system combining deterministic AST static analysis with
+    A hybrid code intelligence system combining deterministic static analysis with
     multi-agent LLM pipelines to automate security vulnerability detection, code quality
     assessment, and maintainability analysis across polyglot codebases.
   </p>
@@ -37,7 +37,7 @@ license: mit
 
 IntelliReview provides engineering teams with a unified code review layer that operates at two speeds:
 
-1. **Deterministic phase** — language-specific AST parsers scan for CWE security patterns, cyclomatic complexity, and code duplication in milliseconds.
+1. **Deterministic phase** — language-specific parsers scan for CWE security patterns, cyclomatic complexity, and code duplication in milliseconds. Python uses a real AST, JavaScript/TypeScript uses esprima, and Java/C++ use regex-based structural extraction.
 2. **AI phase** — specialist LLM agents (Security, Quality, Tech Debt) perform contextual deep-analysis and generate drop-in code fix suggestions.
 
 A telemetry feedback loop tracks accept/reject decisions per rule and adjusts severity scores over time, progressively reducing false-positive noise.
@@ -48,7 +48,7 @@ A telemetry feedback loop tracks accept/reject decisions per rule and adjusts se
 
 | Feature | Description |
 |---|---|
-| **Multi-language AST Scanning** | Python, JavaScript, C++, and Java parsers with normalised node output |
+| **Multi-language Parsing** | Python (AST), JavaScript/TypeScript (esprima), Java and C++ (regex-based structural extraction) |
 | **Security Detection** | CWE pattern matching (CWE-78, CWE-89, CWE-22) via rule dictionaries |
 | **Complexity Analysis** | Cyclomatic complexity calculation with configurable thresholds |
 | **Duplication Detection** | Shingling + Jaccard similarity for near-duplicate block detection |
@@ -140,7 +140,7 @@ intellireview/
 │   │   ├── routes/             # projects, analysis, rules, feedback...
 │   │   └── models/             # SQLAlchemy ORM models
 │   ├── analyzer/               # Code analysis engine
-│   │   ├── parsers/            # AST parsers (Python, JS, C++, Java)
+│   │   ├── parsers/            # Parsers (Python AST, JS esprima, Java/C++ regex-based)
 │   │   ├── detectors/          # Security, complexity, duplication
 │   │   └── rules/              # Custom YAML rule compiler
 │   ├── ml_models/              # AI orchestration

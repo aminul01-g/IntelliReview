@@ -1,0 +1,17 @@
+[tool.vercel]
+# Vercel could not find the FastAPI entrypoint (deploy failed 2026-12-01).
+# backend/api/main.py defines `app = FastAPI(...)`.
+entrypoint = "backend.api.main:app"
+
+[tool.ruff]
+# CI runs `ruff check .` with no other config, so ruff's defaults apply.
+# Keep the selection broad; only silence the rule below.
+target-version = "py311"
+
+[tool.ruff.lint]
+ignore = [
+    # B008 flags function calls in argument defaults. FastAPI's Depends()
+    # is idiomatic in defaults (46 uses in routes/auth) and is evaluated
+    # by FastAPI itself, so silencing it repo-wide is the intended fix.
+    "B008",
+]

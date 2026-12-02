@@ -1,6 +1,9 @@
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
+
 from backend.ml_models.generators.suggestion_generator import SuggestionGenerator
+
 
 @pytest.fixture
 def generator():

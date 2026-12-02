@@ -1,18 +1,22 @@
+import asyncio
+import logging
 import os
 import shutil
 import time
-import logging
-import asyncio
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
 from celery import shared_task
 
-from backend.api.database import get_sync_db
-from backend.api.models import Analysis, Project, User
-from backend.analyzer.parsers.ast_parsers import get_parser
-from backend.analyzer.detectors.scanners import ComplexityAnalyzer, DuplicationDetector, SecurityScanner, QualityDetector
-from backend.analyzer.rules.custom_rules import CustomRuleEngine
+from backend.analyzer.detectors.scanners import (
+    ComplexityAnalyzer,
+    DuplicationDetector,
+    QualityDetector,
+    SecurityScanner,
+)
 from backend.analyzer.feedback.severity_orchestrator import SeverityOrchestrator
+from backend.api.models import Analysis
 from backend.ml_models.agents.parallel_agents import MultiAgentOrchestrator
 from backend.ml_models.generators.suggestion_generator import SuggestionGenerator
 
@@ -50,8 +54,8 @@ async def _run_analysis_pipeline(
     language: str,
     filepath: str,
     user_id: int,
-    project_id: Optional[int]
-) -> Dict[str, Any]:
+    project_id: int | None
+) -> dict[str, Any]:
     """Asynchronous core analysis runner combining static scans, custom rules, and multi-agent AI."""
     start_time = time.time()
     
@@ -85,7 +89,8 @@ async def _run_analysis_pipeline(
     try:
         ai_findings = await agent_orchestrator.run_parallel_analysis(code, language)
         raw_findings.extend(ai_findings)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - an AI audit failure must not fail the background task; deterministic findings still stand without it.
+
         logger.warning(f"Multi-agent review failed: {e}")
 
     # Generate stable IDs
@@ -112,8 +117,11 @@ async def _run_analysis_pipeline(
                 "message": "Executive AI File Review",
                 "suggestion": ai_overview
             })
+    # The AI overview is best-effort; its failure must not fail the
+    # background task.
     except Exception:
-        pass
+
+        logger.warning("AI overview generation failed", exc_info=True)
 
     # 5. Generate Auto-Fix patches if critical items exist
     auto_fixes = []
@@ -123,8 +131,11 @@ async def _run_analysis_pipeline(
             fix_patch = await generator.generate_auto_fix_async(code, criticals, language, filepath)
             if fix_patch:
                 auto_fixes.append(fix_patch)
+        # Auto-fix generation is best-effort; its failure must not
+        # fail the background task.
         except Exception:
-            pass
+
+            logger.warning("Auto-fix generation failed", exc_info=True)
 
     return {
         "issues": calibrated,
@@ -134,7 +145,7 @@ async def _run_analysis_pipeline(
     }
 
 
-def _process_upload_sync_core(task_id: str, user_id: int, project_id: Optional[int], update_status_func=None) -> Dict[str, Any]:
+def _process_upload_sync_core(task_id: str, user_id: int, project_id: int | None, update_status_func=None) -> dict[str, Any]:
     """Synchronous core that runs either inside Celery context or local BackgroundTasks fallback."""
     upload_dir = os.path.join("scratch", "uploads", task_id)
     if not os.path.exists(upload_dir):
@@ -160,16 +171,15 @@ def _process_upload_sync_core(task_id: str, user_id: int, project_id: Optional[i
 
     # Process each file and record analysis
     # We query the DB using standard SQLAlchemy sync engine for transaction safety inside threads
-    db = next(get_sync_db())
     
     # We'll need an async DB session to call SeverityOrchestrator
     # We can bridge this by running the orchestrator calibration inside an event loop
-    from sqlalchemy.ext.asyncio import AsyncSession
     from backend.api.database import async_session_maker
     
     async def process_file_async(full_path, rel_path, language):
-        with open(full_path, "r", errors="ignore") as f:
-            code = f.read()
+        code = await asyncio.to_thread(
+            Path(full_path).read_text, encoding="utf-8", errors="ignore"
+        )
 
         async with async_session_maker() as async_db:
             res = await _run_analysis_pipeline(
@@ -191,7 +201,7 @@ def _process_upload_sync_core(task_id: str, user_id: int, project_id: Optional[i
                 issues=res["issues"],
                 metrics=res["metrics"],
                 processing_time=res["processing_time"],
-                completed_at=datetime.now(timezone.utc)
+                completed_at=datetime.now(UTC)
             )
             async_db.add(analysis)
             await async_db.commit()
@@ -219,12 +229,12 @@ def _process_upload_sync_core(task_id: str, user_id: int, project_id: Optional[i
         "scanned_files_count": total_files,
         "total_issues_found": total_issues_found,
         "status": "COMPLETED",
-        "finished_at": datetime.now(timezone.utc).isoformat()
+        "finished_at": datetime.now(UTC).isoformat()
     }
 
 
 @shared_task(bind=True)
-def process_upload_task(self, task_id: str, user_id: int, project_id: Optional[int] = None) -> Dict[str, Any]:
+def process_upload_task(self, task_id: str, user_id: int, project_id: int | None = None) -> dict[str, Any]:
     """Celery task running directory code review pipelines."""
     
     def update_celery_status(state_name, meta_dict):

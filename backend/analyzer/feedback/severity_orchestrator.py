@@ -1,7 +1,9 @@
 import re
-from typing import Any, Dict, List, Set, Optional
+from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from backend.api.models import IgnoredRule, Project
 from backend.ml_models.pattern_learner import PatternLearner
 
@@ -13,9 +15,9 @@ class SeverityOrchestrator:
         self.db = db
         self.learner = PatternLearner()
 
-    async def calibrate(self, project_id: Optional[int], user_id: int, raw_findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    async def calibrate(self, project_id: int | None, user_id: int, raw_findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
         # 1. Fetch ignored rules for the project/user
-        ignored_rules: Set[str] = set()
+        ignored_rules: set[str] = set()
         if project_id:
             stmt = select(IgnoredRule).where(
                 (IgnoredRule.project_id == project_id) | 
@@ -29,7 +31,7 @@ class SeverityOrchestrator:
             ignored_rules.add(row.rule_id)
 
         # 2. Parse overrides from project's analysis plan_md
-        overrides: Dict[str, str] = {}
+        overrides: dict[str, str] = {}
         if project_id:
             p_stmt = select(Project).where(Project.id == project_id)
             p_res = await self.db.execute(p_stmt)
@@ -67,14 +69,14 @@ class SeverityOrchestrator:
                     # Lower severity by one level
                     new_sev = severity_ladder[max(0, idx - 1)]
                     calibrated_issue["severity"] = new_sev
-                    calibrated_issue["message"] += f" (Demoted via feedback learning)"
+                    calibrated_issue["message"] += " (Demoted via feedback learning)"
                 except ValueError:
                     pass
 
             # Apply project manual overrides (takes precedence over telemetry)
             if rule_id in overrides:
                 calibrated_issue["severity"] = overrides[rule_id]
-                calibrated_issue["message"] += f" (Overridden by project analysis plan)"
+                calibrated_issue["message"] += " (Overridden by project analysis plan)"
 
             calibrated_findings.append(calibrated_issue)
 

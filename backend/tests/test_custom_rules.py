@@ -1,5 +1,5 @@
-import pytest
 from backend.analyzer.rules.custom_rules import CustomRuleEngine
+
 
 def test_custom_rule_engine_initialization_with_yaml():
     yaml_data = """

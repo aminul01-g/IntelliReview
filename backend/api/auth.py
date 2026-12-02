@@ -1,17 +1,16 @@
-import secrets
-from datetime import datetime, timedelta, timezone
-from typing import Optional
 import hashlib
-import bcrypt
+import secrets
+from datetime import UTC, datetime, timedelta
 
-from fastapi import Depends, HTTPException, Security, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, APIKeyHeader
+import bcrypt
+from fastapi import Depends, HTTPException, status
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.database import get_async_db
-from backend.api.models import User, ApiKey
+from backend.api.models import ApiKey, User
 from backend.config.settings import settings
 
 security_bearer = HTTPBearer(auto_error=False)
@@ -30,15 +29,17 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         pw_bytes = plain_password.encode("utf-8")
         hashed_bytes = hashed_password.encode("utf-8")
         return bcrypt.checkpw(pw_bytes, hashed_bytes)
-    except Exception:
+    except (ValueError, TypeError):
+        # bcrypt raises ValueError on a malformed stored hash; wrong types
+        # raise TypeError. Either way the password does not verify.
         return False
 
 
-def create_access_token(email: str, expires_delta: Optional[timedelta] = None) -> str:
+def create_access_token(email: str, expires_delta: timedelta | None = None) -> str:
     if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
+        expire = datetime.now(UTC) + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(hours=settings.JWT_EXPIRY_HOURS)
+        expire = datetime.now(UTC) + timedelta(hours=settings.JWT_EXPIRY_HOURS)
 
     to_encode = {"sub": email, "exp": expire.timestamp()}
     encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
@@ -46,13 +47,13 @@ def create_access_token(email: str, expires_delta: Optional[timedelta] = None) -
 
 
 def create_refresh_token(email: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRY_DAYS)
+    expire = datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_EXPIRY_DAYS)
     to_encode = {"sub": email, "exp": expire.timestamp(), "refresh": True}
     encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
     return encoded_jwt
 
 
-def verify_token(token: str) -> Optional[str]:
+def verify_token(token: str) -> str | None:
     """Verify a token and return the email if valid."""
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
@@ -61,7 +62,7 @@ def verify_token(token: str) -> Optional[str]:
             return None
         # Check expiration
         exp = payload.get("exp")
-        if exp and datetime.now(timezone.utc).timestamp() > exp:
+        if exp and datetime.now(UTC).timestamp() > exp:
             return None
         return email
     except JWTError:
@@ -79,8 +80,8 @@ def hash_api_key(api_key: str) -> str:
 
 
 async def get_current_user(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
-    api_key: Optional[str] = Depends(api_key_header),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security_bearer),
+    api_key: str | None = Depends(api_key_header),
     db: AsyncSession = Depends(get_async_db),
 ) -> User:
     """FastAPI dependency for authenticating incoming requests via JWT or API Key."""

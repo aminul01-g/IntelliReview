@@ -1,4 +1,5 @@
 import logging
+
 from backend.config.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,6 @@ try:
         enable_utc=True,
     )
     logger.info("Celery app initialised (broker=%s)", settings.CELERY_BROKER_URL)
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001 - any broker/init failure must fall back to in-process tasks
     celery_app = None  # type: ignore[assignment]
     logger.warning("Celery unavailable (%s). Tasks will run in-process via BackgroundTasks.", exc)

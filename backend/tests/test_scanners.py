@@ -1,6 +1,17 @@
-import pytest
-from backend.analyzer.parsers.ast_parsers import get_parser, PythonParser, JavaScriptParser, JavaParser, CppParser
-from backend.analyzer.detectors.scanners import ComplexityAnalyzer, DuplicationDetector, SecurityScanner, QualityDetector
+from backend.analyzer.detectors.scanners import (
+    ComplexityAnalyzer,
+    DuplicationDetector,
+    QualityDetector,
+    SecurityScanner,
+)
+from backend.analyzer.parsers.ast_parsers import (
+    CppParser,
+    JavaParser,
+    JavaScriptParser,
+    PythonParser,
+    get_parser,
+)
+
 
 def test_get_parser():
     assert isinstance(get_parser("python"), PythonParser)

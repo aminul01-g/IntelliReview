@@ -1,4 +1,3 @@
-import pytest
 from backend.config.settings import settings
 
 API_PREFIX = settings.API_PREFIX

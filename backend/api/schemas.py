@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
@@ -47,7 +48,7 @@ class ApiKeyResponse(BaseModel):
     id: int
     name: str
     created_at: datetime
-    api_key: Optional[str] = None  # Returned only on creation
+    api_key: str | None = None  # Returned only on creation
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -55,24 +56,24 @@ class ApiKeyResponse(BaseModel):
 # Project schemas
 class ProjectCreate(BaseModel):
     name: str = Field(..., max_length=100)
-    description: Optional[str] = None
-    repository_url: Optional[str] = None
-    plan_md: Optional[str] = None
+    description: str | None = None
+    repository_url: str | None = None
+    plan_md: str | None = None
 
 
 class ProjectUpdate(BaseModel):
-    name: Optional[str] = None
-    description: Optional[str] = None
-    repository_url: Optional[str] = None
-    plan_md: Optional[str] = None
+    name: str | None = None
+    description: str | None = None
+    repository_url: str | None = None
+    plan_md: str | None = None
 
 
 class ProjectResponse(BaseModel):
     id: int
     name: str
-    description: Optional[str] = None
-    repository_url: Optional[str] = None
-    plan_md: Optional[str] = None
+    description: str | None = None
+    repository_url: str | None = None
+    plan_md: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -97,10 +98,10 @@ class CustomRuleResponse(BaseModel):
 # Analysis schemas
 class AnalysisRequest(BaseModel):
     code: str
-    language: Optional[str] = None
-    file_path: Optional[str] = None
-    project_id: Optional[int] = None
-    options: Optional[Dict[str, Any]] = None
+    language: str | None = None
+    file_path: str | None = None
+    project_id: int | None = None
+    options: dict[str, Any] | None = None
 
 
 class Issue(BaseModel):
@@ -109,19 +110,19 @@ class Issue(BaseModel):
     severity: str  # critical, high, medium, low, info, nit, preexisting, important
     line: int
     message: str
-    suggestion: Optional[str] = None
-    confidence: Optional[float] = 0.5
-    quick_fix: Optional[str] = None
-    cwe: Optional[str] = None
-    reference_url: Optional[str] = None
+    suggestion: str | None = None
+    confidence: float | None = 0.5
+    quick_fix: str | None = None
+    cwe: str | None = None
+    reference_url: str | None = None
 
 
 class Metrics(BaseModel):
     lines_of_code: int
-    complexity: Optional[float] = None
-    maintainability_index: Optional[float] = None
-    duplication_percentage: Optional[float] = None
-    cognitive_complexity: Optional[float] = None
+    complexity: float | None = None
+    maintainability_index: float | None = None
+    duplication_percentage: float | None = None
+    cognitive_complexity: float | None = None
 
 
 class AutoFix(BaseModel):
@@ -134,21 +135,21 @@ class AnalysisResponse(BaseModel):
     status: str
     language: str
     file_path: str
-    issues: List[Issue]
+    issues: list[Issue]
     metrics: Metrics
     suggestions_count: int
     analyzed_at: datetime
-    processing_time: Optional[float] = None
-    auto_fixes: Optional[List[AutoFix]] = None
+    processing_time: float | None = None
+    auto_fixes: list[AutoFix] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class DiffReviewRequest(BaseModel):
     diff: str
-    context_lines: Optional[int] = 3
-    base_sha: Optional[str] = None
-    head_sha: Optional[str] = None
+    context_lines: int | None = 3
+    base_sha: str | None = None
+    head_sha: str | None = None
 
 
 # Feedback schemas
@@ -156,19 +157,19 @@ class FeedbackCreate(BaseModel):
     analysis_id: int
     rule_id: str
     feedback_type: str  # ACCEPT, REJECT, BETTER_FIX, IGNORE
-    suggested_fix: Optional[str] = None
+    suggested_fix: str | None = None
 
 
 # Research schemas
 class HypothesizeFixRequest(BaseModel):
     problem_statement: str
-    context_code: Optional[str] = ""
+    context_code: str | None = ""
 
 
 class HypothesizeFixResponse(BaseModel):
     hypothesis: str
     confidence: float
-    suggested_steps: List[str]
+    suggested_steps: list[str]
 
 
 class ThresholdSweepResponse(BaseModel):

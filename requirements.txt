@@ -9,7 +9,7 @@ email-validator>=2.1.0
 numpy<2.0.0
 
 # Database
-sqlalchemy>=2.0.23
+sqlalchemy[asyncio]>=2.0.23
 aiosqlite>=0.19.0
 asyncpg>=0.29.0
 psycopg2-binary>=2.9.9
@@ -46,6 +46,11 @@ GitPython>=3.1.40
 requests>=2.31.0
 pyyaml>=6.0.1
 sarif-om>=1.0.4
+
+# Testing
+# pytest-asyncio is required by the 10 @pytest.mark.asyncio tests; it lives here
+# (not just in CI) so a plain `pip install -r requirements.txt` can run the suite.
+pytest-asyncio>=0.23.0
 
 # Agentic Integrations
 mcp>=1.0.0

@@ -1,10 +1,11 @@
 import asyncio
-import pytest
-from backend.analyzer.feedback.severity_orchestrator import SeverityOrchestrator
-from backend.api.database import Base
-from backend.api.models import User, IgnoredRule, Project, Feedback
-from backend.api.auth import hash_password
+
 import conftest
+
+from backend.analyzer.feedback.severity_orchestrator import SeverityOrchestrator
+from backend.api.auth import hash_password
+from backend.api.database import Base
+from backend.api.models import Feedback, IgnoredRule, Project, User
 
 
 def run_async(coro):

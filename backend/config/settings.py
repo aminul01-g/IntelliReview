@@ -1,5 +1,3 @@
-import os
-from typing import Optional
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -45,24 +43,24 @@ class Settings(BaseSettings):
         return value
 
     # GitHub OAuth
-    GITHUB_CLIENT_ID: Optional[str] = None
-    GITHUB_CLIENT_SECRET: Optional[str] = None
-    GITHUB_WEBHOOK_SECRET: Optional[str] = None
+    GITHUB_CLIENT_ID: str | None = None
+    GITHUB_CLIENT_SECRET: str | None = None
+    GITHUB_WEBHOOK_SECRET: str | None = None
 
     # Google AI (Gemini)
-    GOOGLE_API_KEY: Optional[str] = None
+    GOOGLE_API_KEY: str | None = None
     GOOGLE_MODEL_NAME: str = "gemini-pro"
 
     # Groq AI
-    GROQ_API_KEY: Optional[str] = None
+    GROQ_API_KEY: str | None = None
     GROQ_MODEL_NAME: str = "llama-3.3-70b-versatile"
 
     # Hugging Face
-    HUGGINGFACE_API_KEY: Optional[str] = None
+    HUGGINGFACE_API_KEY: str | None = None
     HUGGINGFACE_MODEL_NAME: str = "Qwen/Qwen2.5-Coder-7B-Instruct"
 
     # MongoDB (Optional)
-    MONGODB_URL: Optional[str] = None
+    MONGODB_URL: str | None = None
     MONGODB_DB_NAME: str = "intellireview_logs"
 
     # Rate Limiting

@@ -1,29 +1,30 @@
 import ast
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import esprima
 
 
 class BaseParser:
-    def parse(self, code: str, filepath: str) -> Dict[str, Any]:
+    def parse(self, code: str, filepath: str) -> dict[str, Any]:
         raise NotImplementedError
 
 
 class PythonParser(BaseParser):
-    def parse(self, code: str, filepath: str) -> Dict[str, Any]:
+    def parse(self, code: str, filepath: str) -> dict[str, Any]:
         try:
             tree = ast.parse(code)
             return self._node_to_dict(tree)
         except SyntaxError as e:
             return {"error": f"Syntax error at line {e.lineno}, col {e.offset}: {e.msg}"}
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - the parser runs over untrusted code and must report failures as data, never raise.
             return {"error": str(e)}
 
-    def _node_to_dict(self, node: Any) -> Dict[str, Any]:
+    def _node_to_dict(self, node: Any) -> dict[str, Any]:
         if not isinstance(node, ast.AST):
             return {}
 
-        result: Dict[str, Any] = {
+        result: dict[str, Any] = {
             "type": node.__class__.__name__,
             "lineno": getattr(node, "lineno", None),
             "col_offset": getattr(node, "col_offset", None),
@@ -41,17 +42,17 @@ class PythonParser(BaseParser):
 
 
 class JavaScriptParser(BaseParser):
-    def parse(self, code: str, filepath: str) -> Dict[str, Any]:
+    def parse(self, code: str, filepath: str) -> dict[str, Any]:
         try:
             # esprima is used for JS/TS scanning
             parsed = esprima.parseScript(code, {"loc": True, "tolerant": True})
             return parsed.toDict()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - the parser runs over untrusted code and must report failures as data, never raise.
             return {"error": str(e)}
 
 
 class JavaParser(BaseParser):
-    def parse(self, code: str, filepath: str) -> Dict[str, Any]:
+    def parse(self, code: str, filepath: str) -> dict[str, Any]:
         # Lightweight token-based structure extraction for Java
         classes = re.findall(r"(?:public|private|protected)?\s*class\s+(\w+)", code)
         methods = re.findall(r"(?:public|private|protected|static|\s) +[\w\<\>\[\]]+\s+(\w+)\s*\([^\)]*\)\s*\{", code)
@@ -67,7 +68,7 @@ class JavaParser(BaseParser):
 
 
 class CppParser(BaseParser):
-    def parse(self, code: str, filepath: str) -> Dict[str, Any]:
+    def parse(self, code: str, filepath: str) -> dict[str, Any]:
         # Lightweight structural scanner for C++
         functions = re.findall(r"(?:[\w\:<\>]+)\s+(\w+)\s*\([^\)]*\)\s*(?:const)?\s*\{", code)
         includes = re.findall(r"#include\s+[<\"]([^>\"]+)[>\"]", code)
@@ -82,7 +83,7 @@ class CppParser(BaseParser):
         }
 
 
-def get_parser(language: str) -> Optional[BaseParser]:
+def get_parser(language: str) -> BaseParser | None:
     lang = language.lower()
     if lang == "python":
         return PythonParser()

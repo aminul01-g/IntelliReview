@@ -1,13 +1,16 @@
 import ast
-import re
 import hashlib
-from typing import Any, Dict, List, Tuple
+import logging
+import re
+from typing import Any, ClassVar
+
+logger = logging.getLogger(__name__)
 
 
 class ComplexityAnalyzer:
     """Calculates complexity metrics: lines of code, cyclomatic complexity, cognitive complexity."""
 
-    def analyze(self, code: str, language: str) -> Dict[str, Any]:
+    def analyze(self, code: str, language: str) -> dict[str, Any]:
         lines = code.splitlines()
         loc = len(lines)
         
@@ -30,8 +33,6 @@ class ComplexityAnalyzer:
             stripped = line.lstrip()
             if not stripped:
                 continue
-            indent = len(line) - len(stripped)
-            current_nesting = indent // 4
             if stripped.startswith(("if", "for", "while", "try", "switch")):
                 cognitive += 1 + nesting
                 nesting += 1
@@ -52,12 +53,12 @@ class ComplexityAnalyzer:
 class DuplicationDetector:
     """Finds duplicated blocks of code using line hashing."""
 
-    def detect(self, code: str, min_lines: int = 5) -> List[Dict[str, Any]]:
+    def detect(self, code: str, min_lines: int = 5) -> list[dict[str, Any]]:
         lines = [line.strip() for line in code.splitlines()]
         hashes = [hashlib.md5(line.encode()).hexdigest()[:8] for line in lines]
         
         duplicates = []
-        seen: Dict[str, List[int]] = {}
+        seen: dict[str, list[int]] = {}
         
         # Hash windows of length min_lines
         for i in range(len(hashes) - min_lines + 1):
@@ -88,7 +89,7 @@ class SecurityScanner:
     """Scans code for common security vulnerabilities using regex patterns and AST checks."""
 
     # Common security anti-patterns
-    PATTERNS = [
+    PATTERNS: ClassVar[list[tuple[str, str, str, str, str]]] = [
         (
             "CWE-798",
             "critical",
@@ -126,7 +127,7 @@ class SecurityScanner:
         )
     ]
 
-    def scan(self, code: str, filepath: str, language: str) -> List[Dict[str, Any]]:
+    def scan(self, code: str, filepath: str, language: str) -> list[dict[str, Any]]:
         issues = []
         
         # Regex checks
@@ -164,20 +165,26 @@ class SecurityScanner:
                             "cwe": "CWE-703"
                         })
                     # Check for tempfile without secure parameters
-                    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                        if node.func.attr == "mktemp":
-                            issues.append({
-                                "id": f"sec-mktemp-{node.lineno}",
-                                "type": "CWE-377",
-                                "severity": "medium",
-                                "line": node.lineno,
-                                "message": "Insecure temporary file creation using mktemp.",
-                                "suggestion": "Replace with tempfile.TemporaryFile or tempfile.NamedTemporaryFile.",
-                                "confidence": 0.95,
-                                "cwe": "CWE-377"
-                            })
+                    elif (
+                        isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "mktemp"
+                    ):
+                        issues.append({
+                            "id": f"sec-mktemp-{node.lineno}",
+                            "type": "CWE-377",
+                            "severity": "medium",
+                            "line": node.lineno,
+                            "message": "Insecure temporary file creation using mktemp.",
+                            "suggestion": "Replace with tempfile.TemporaryFile or tempfile.NamedTemporaryFile.",
+                            "confidence": 0.95,
+                            "cwe": "CWE-377"
+                        })
+            # The AST walk runs over untrusted code; one bad node must
+            # not fail the whole scan.
             except Exception:
-                pass
+
+                logger.debug("Skipping node during security scan", exc_info=True)
 
         return issues
 
@@ -185,7 +192,7 @@ class SecurityScanner:
 class QualityDetector:
     """Checks code styles, syntax smells, and anti-patterns."""
 
-    def detect(self, code: str, filepath: str, language: str) -> List[Dict[str, Any]]:
+    def detect(self, code: str, filepath: str, language: str) -> list[dict[str, Any]]:
         issues = []
         lines = code.splitlines()
         
@@ -203,17 +210,18 @@ class QualityDetector:
                 })
                 
             # Check for generic exception catching: except: or except Exception:
-            if language.lower() == "python":
-                if "except Exception:" in line or "except:" in line:
-                    issues.append({
-                        "id": f"qual-except-catch-{idx+1}",
-                        "type": "anti_pattern",
-                        "severity": "medium",
-                        "line": idx + 1,
-                        "message": "Catching general exceptions can shadow errors.",
-                        "suggestion": "Catch specific exceptions like ValueError, ConnectionError, etc.",
-                        "confidence": 0.9
-                    })
+            if language.lower() == "python" and (
+                "except Exception:" in line or "except:" in line
+            ):
+                issues.append({
+                    "id": f"qual-except-catch-{idx+1}",
+                    "type": "anti_pattern",
+                    "severity": "medium",
+                    "line": idx + 1,
+                    "message": "Catching general exceptions can shadow errors.",
+                    "suggestion": "Catch specific exceptions like ValueError, ConnectionError, etc.",
+                    "confidence": 0.9
+                })
                     
         # Check for deep nesting (nested conditions > 3 levels)
         for idx, line in enumerate(lines):

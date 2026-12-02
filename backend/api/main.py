@@ -1,23 +1,23 @@
+import logging
 import os
 import uuid
-import logging
 from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse, FileResponse
+from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import ValidationError as PydanticValidationError
 from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
-from prometheus_fastapi_instrumentator import Instrumentator
+from slowapi.util import get_remote_address
 
-from backend.config.settings import settings
-from backend.api.database import engine, Base
+from backend.api.database import Base, engine
 from backend.api.routes import router
+from backend.config.settings import settings
 
 # Setup logging
 logging.basicConfig(level=getattr(logging, settings.LOG_LEVEL, logging.INFO))
@@ -35,7 +35,8 @@ async def lifespan(app: FastAPI):
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         logger.info("Database tables initialized successfully.")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - startup must continue even if the DB is unavailable.
+
         logger.error(f"Failed to initialize database tables: {e}")
 
     yield
@@ -122,12 +123,7 @@ if os.path.exists(FRONTEND_DIST):
     async def serve_spa(request: Request, full_path: str):
         # Prevent intercepting API prefixes or openapi JSON files
         api_prefix = settings.API_PREFIX.lstrip("/")
-        if (
-            full_path.startswith(api_prefix)
-            or full_path.startswith("docs")
-            or full_path.startswith("openapi.json")
-            or full_path.startswith("assets/")
-        ):
+        if full_path.startswith((api_prefix, "docs", "openapi.json", "assets/")):
             raise HTTPException(status_code=404, detail="Not Found")
 
         # Serve static file from dist root (e.g. favicon.ico) if it exists

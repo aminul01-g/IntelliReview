@@ -1,61 +1,77 @@
-import uuid
-import time
 import hashlib
-from datetime import datetime, timezone, timedelta
-from typing import Any, Dict, List, Optional
+import logging
+import time
+import uuid
+from datetime import UTC, datetime
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks, Request
-from sqlalchemy import select, delete, update
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.api.database import get_async_db
-from backend.config.settings import settings
-from backend.api.models import User, ApiKey, Project, Analysis, Feedback, IgnoredRule, CustomRule, AuditLog
+from backend.analyzer.detectors.scanners import (
+    ComplexityAnalyzer,
+    DuplicationDetector,
+    QualityDetector,
+    SecurityScanner,
+)
+from backend.analyzer.feedback.severity_orchestrator import SeverityOrchestrator
+from backend.analyzer.rules.custom_rules import CustomRuleEngine
 from backend.api.auth import (
-    hash_password,
-    verify_password,
     create_access_token,
     create_refresh_token,
-    get_current_user,
     generate_raw_api_key,
+    get_current_user,
     hash_api_key,
+    hash_password,
+    verify_password,
+)
+from backend.api.database import get_async_db
+from backend.api.models import (
+    Analysis,
+    ApiKey,
+    AuditLog,
+    CustomRule,
+    Feedback,
+    IgnoredRule,
+    Project,
+    User,
 )
 from backend.api.schemas import (
-    UserCreate,
-    UserLogin,
-    UserResponse,
-    Token,
-    PasswordChange,
-    ApiKeyCreate,
-    ApiKeyResponse,
-    ProjectCreate,
-    ProjectUpdate,
-    ProjectResponse,
-    CustomRuleCreate,
-    CustomRuleResponse,
     AnalysisRequest,
     AnalysisResponse,
-    Issue,
-    Metrics as SchemaMetrics,
+    ApiKeyCreate,
+    ApiKeyResponse,
     AutoFix,
-    DiffReviewRequest,
+    CustomRuleCreate,
+    CustomRuleResponse,
     FeedbackCreate,
     HypothesizeFixRequest,
     HypothesizeFixResponse,
+    Issue,
+    PasswordChange,
+    ProjectCreate,
+    ProjectResponse,
+    ProjectUpdate,
+    Token,
+    UserCreate,
+    UserLogin,
+    UserResponse,
 )
-
-from backend.analyzer.parsers.ast_parsers import get_parser
-from backend.analyzer.detectors.scanners import ComplexityAnalyzer, DuplicationDetector, SecurityScanner, QualityDetector
-from backend.analyzer.feedback.severity_orchestrator import SeverityOrchestrator
-from backend.analyzer.rules.custom_rules import CustomRuleEngine
-from backend.ml_models.generators.suggestion_generator import SuggestionGenerator
+from backend.api.schemas import (
+    Metrics as SchemaMetrics,
+)
+from backend.config.settings import settings
 from backend.ml_models.agents.parallel_agents import MultiAgentOrchestrator
+from backend.ml_models.generators.suggestion_generator import SuggestionGenerator
 from backend.ml_models.pattern_learner import PatternLearner
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
 
-async def write_audit_log(db: AsyncSession, user_id: Optional[int], action: str, details: Dict[str, Any], request: Request):
+async def write_audit_log(db: AsyncSession, user_id: int | None, action: str, details: dict[str, Any], request: Request):
     """Helper to record audit events."""
     ip = request.client.host if request.client else None
     audit = AuditLog(
@@ -109,12 +125,12 @@ async def login(request: Request, data: UserLogin, db: AsyncSession = Depends(ge
 
 
 @router.post("/auth/refresh", response_model=Token)
-async def refresh(data: Dict[str, str], db: AsyncSession = Depends(get_async_db)):
+async def refresh(data: dict[str, str], db: AsyncSession = Depends(get_async_db)):
     refresh_token = data.get("refresh_token")
     if not refresh_token:
         raise HTTPException(status_code=400, detail="Refresh token is required")
 
-    from jose import jwt, JWTError
+    from jose import JWTError, jwt
     try:
         payload = jwt.decode(refresh_token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
         email = payload.get("sub")
@@ -141,7 +157,7 @@ async def get_me(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/auth/github", response_model=Token)
-async def github_oauth_mock(request: Request, payload: Dict[str, str], db: AsyncSession = Depends(get_async_db)):
+async def github_oauth_mock(request: Request, payload: dict[str, str], db: AsyncSession = Depends(get_async_db)):
     """Mock GitHub OAuth flow. Exchanges code for token."""
     code = payload.get("code")
     if not code:
@@ -170,7 +186,7 @@ async def github_oauth_mock(request: Request, payload: Dict[str, str], db: Async
 # PROJECTS
 # =============================================================================
 
-@router.get("/projects", response_model=List[ProjectResponse])
+@router.get("/projects", response_model=list[ProjectResponse])
 async def get_projects(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
     stmt = select(Project).where(Project.user_id == current_user.id).order_by(Project.created_at.desc())
     res = await db.execute(stmt)
@@ -227,7 +243,7 @@ async def delete_project(project_id: int, current_user: User = Depends(get_curre
     return {"message": "Project deleted successfully"}
 
 
-@router.get("/projects/{project_id}/custom-rules", response_model=List[CustomRuleResponse])
+@router.get("/projects/{project_id}/custom-rules", response_model=list[CustomRuleResponse])
 async def get_project_custom_rules(project_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
     # Check project ownership
     p_stmt = select(Project).where(Project.id == project_id, Project.user_id == current_user.id)
@@ -326,7 +342,8 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
         try:
             ai_findings = await agent_orchestrator.run_parallel_analysis(data.code, lang)
             raw_findings.extend(ai_findings)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - an AI audit failure must not fail the analysis; deterministic findings still stand without it.
+
             logger.warning(f"AI review analysis failed: {e}")
 
         # Inject unique IDs
@@ -352,8 +369,11 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
                     "message": "Executive AI File Review",
                     "suggestion": overview
                 })
+        # The AI overview is best-effort; its failure must not fail
+        # the analysis.
         except Exception:
-            pass
+
+            logger.warning("AI overview generation failed", exc_info=True)
 
         # Generate Auto-fixes
         auto_fixes = []
@@ -363,15 +383,18 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
                 fix_patch = await generator.generate_auto_fix_async(data.code, criticals, lang, filepath)
                 if fix_patch:
                     auto_fixes.append(fix_patch)
+            # Auto-fix generation is best-effort; its failure must not
+            # fail the analysis.
             except Exception:
-                pass
+
+                logger.warning("Auto-fix generation failed", exc_info=True)
 
         # Save success values
         analysis.status = "SUCCESS"
         analysis.issues = calibrated_findings
         analysis.metrics = metrics_data
         analysis.processing_time = round(time.time() - start_time, 2)
-        analysis.completed_at = datetime.now(timezone.utc)
+        analysis.completed_at = datetime.now(UTC)
         
         await db.commit()
         await db.refresh(analysis)
@@ -393,11 +416,11 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
         logger.exception("Analysis pipeline failed")
         analysis.status = "FAILURE"
         await db.commit()
-        raise HTTPException(status_code=500, detail=f"Analysis engine failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Analysis engine failed: {e!s}")
 
 
 @router.post("/review/better-fix")
-async def request_better_fix(payload: Dict[str, Any], current_user: User = Depends(get_current_user)):
+async def request_better_fix(payload: dict[str, Any], current_user: User = Depends(get_current_user)):
     """Request Better Fix - regenerates Monaco file text."""
     code = payload.get("code")
     message = payload.get("message")
@@ -412,7 +435,7 @@ async def request_better_fix(payload: Dict[str, Any], current_user: User = Depen
 
 
 @router.post("/review/ignore-pattern")
-async def ignore_pattern(payload: Dict[str, Any], current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
+async def ignore_pattern(payload: dict[str, Any], current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
     project_id = payload.get("project_id")
     rule_id = payload.get("rule_id")
 
@@ -450,7 +473,7 @@ async def record_feedback(data: FeedbackCreate, current_user: User = Depends(get
 # =============================================================================
 
 @router.post("/rules-studio/evaluate")
-async def evaluate_studio_rule(payload: Dict[str, str]):
+async def evaluate_studio_rule(payload: dict[str, str]):
     yaml_def = payload.get("yaml_definition")
     code = payload.get("code")
     language = payload.get("language", "python")
@@ -474,7 +497,7 @@ async def evaluate_studio_rule(payload: Dict[str, str]):
 # =============================================================================
 
 @router.get("/metrics/dashboard")
-async def get_metrics_dashboard(project_id: Optional[int] = None, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
+async def get_metrics_dashboard(project_id: int | None = None, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
     # Calculate global/project specific metrics
     stmt = select(Analysis).where(Analysis.user_id == current_user.id)
     if project_id:
@@ -616,7 +639,7 @@ async def get_deduced_patterns(current_user: User = Depends(get_current_user), d
 
 @router.get("/history")
 async def get_history(
-    project_id: Optional[int] = None,
+    project_id: int | None = None,
     limit: int = 50,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_async_db)
@@ -664,7 +687,7 @@ async def change_password(data: PasswordChange, current_user: User = Depends(get
     return {"message": "Password changed successfully"}
 
 
-@router.get("/profile/api-keys", response_model=List[ApiKeyResponse])
+@router.get("/profile/api-keys", response_model=list[ApiKeyResponse])
 async def get_api_keys(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
     stmt = select(ApiKey).where(ApiKey.user_id == current_user.id).order_by(ApiKey.created_at.desc())
     res = await db.execute(stmt)

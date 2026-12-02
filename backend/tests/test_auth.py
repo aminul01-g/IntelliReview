@@ -1,23 +1,24 @@
 import asyncio
-import pytest
 from datetime import timedelta
-from jose import jwt
-from backend.config.settings import settings
-from backend.api.auth import (
-    hash_password,
-    verify_password,
-    create_access_token,
-    create_refresh_token,
-    verify_token,
-    generate_raw_api_key,
-    hash_api_key,
-    get_current_user,
-)
-from backend.api.database import Base
-from backend.api.models import User, ApiKey
+
+import conftest
+import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-import conftest
+from jose import jwt
+
+from backend.api.auth import (
+    create_access_token,
+    generate_raw_api_key,
+    get_current_user,
+    hash_api_key,
+    hash_password,
+    verify_password,
+    verify_token,
+)
+from backend.api.database import Base
+from backend.api.models import ApiKey, User
+from backend.config.settings import settings
 
 
 def run_async(coro):
@@ -83,8 +84,6 @@ def test_api_key_utilities():
 
 
 def test_get_current_user_jwt_success():
-    raw_token_holder = {}
-
     async def auth_check(session):
         user = User(email="active@example.com", hashed_password=hash_password("pw123"))
         session.add(user)

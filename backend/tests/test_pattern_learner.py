@@ -1,10 +1,11 @@
 import asyncio
-import pytest
-from backend.ml_models.pattern_learner import PatternLearner
-from backend.api.database import Base
-from backend.api.models import User, Feedback
-from backend.api.auth import hash_password
+
 import conftest
+
+from backend.api.auth import hash_password
+from backend.api.database import Base
+from backend.api.models import Feedback, User
+from backend.ml_models.pattern_learner import PatternLearner
 
 
 def run_async(coro):

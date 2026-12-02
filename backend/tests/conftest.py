@@ -1,9 +1,10 @@
-import os
 import asyncio
+import os
+from collections.abc import AsyncGenerator
+
 import pytest
-from typing import AsyncGenerator
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 # Setup test environment variables before importing any config/settings
@@ -13,7 +14,6 @@ os.environ["DEBUG"] = "True"
 os.environ["CELERY_BROKER_URL"] = "memory://"
 os.environ["CELERY_RESULT_BACKEND"] = "cache+memory://"
 
-from backend.config.settings import settings
 from backend.api.database import Base, get_async_db
 from backend.api.main import app
 

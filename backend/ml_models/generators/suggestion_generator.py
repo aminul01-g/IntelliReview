@@ -1,7 +1,9 @@
 import json
 import logging
+from typing import Any
+
 import httpx
-from typing import Any, Dict, List, Optional
+
 from backend.config.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -61,7 +63,7 @@ class SuggestionGenerator:
                     logger.error(f"Groq API returned empty response: {response.text}")
                 else:
                     logger.error(f"Groq API failed: {response.status_code} - {response.text}")
-        except Exception as e:
+        except Exception:
             logger.exception("Error calling Groq API")
 
         return self._generate_mock_response(prompt)
@@ -109,12 +111,12 @@ class SuggestionGenerator:
                     logger.error(f"Gemini API returned empty response: {response.text}")
                 else:
                     logger.error(f"Gemini API failed: {response.status_code} - {response.text}")
-        except Exception as e:
+        except Exception:
             logger.exception("Error calling Gemini API")
             
         return self._generate_mock_response(prompt)
 
-    async def generate_suggestion_async(self, code: str, issue: Dict[str, Any], language: str) -> Dict[str, Any]:
+    async def generate_suggestion_async(self, code: str, issue: dict[str, Any], language: str) -> dict[str, Any]:
         """Generates detailed AI comments, explanation, and suggestions for an issue."""
         prompt = f"""
 Code:
@@ -138,10 +140,8 @@ Provide a structured suggestion in JSON format with keys:
         try:
             # Clean text if returned in markdown code fence blocks
             clean_text = resp_text.strip()
-            if clean_text.startswith("```json"):
-                clean_text = clean_text[7:]
-            if clean_text.endswith("```"):
-                clean_text = clean_text[:-3]
+            clean_text = clean_text.removeprefix("```json")
+            clean_text = clean_text.removesuffix("```")
             
             parsed = json.loads(clean_text.strip())
             return {
@@ -149,7 +149,10 @@ Provide a structured suggestion in JSON format with keys:
                 "explanation": parsed.get("explanation", "Potential logic code smell"),
                 "confidence": float(parsed.get("confidence", 0.8))
             }
-        except Exception:
+        except (ValueError, TypeError, AttributeError):
+            # LLM output is untrusted text; unparseable JSON falls back to
+            # the deterministic suggestion.
+            logger.debug("Falling back to rule-based suggestion", exc_info=True)
             return {
                 "suggestion": f"Refactor: {issue.get('message')}",
                 "explanation": "Automated security rule warning compiled by deterministic AST scanner.",
@@ -180,7 +183,7 @@ Return the entire corrected code block (no comments or markdown explanations - o
             clean = "\n".join(lines)
         return clean
 
-    async def generate_general_review_async(self, code: str, issues: List[Dict[str, Any]], language: str) -> str:
+    async def generate_general_review_async(self, code: str, issues: list[dict[str, Any]], language: str) -> str:
         """Generates a high-level summary overview of the file."""
         prompt = f"""
 Summarize the security and maintainability quality of this {language} file:
@@ -203,7 +206,7 @@ Design a robust, multi-step structural refactoring solution. List exactly 3 spec
 """
         return await self._call_gemini(prompt)
 
-    async def generate_auto_fix_async(self, code: str, issues: List[Dict[str, Any]], language: str, filename: str) -> Dict[str, Any]:
+    async def generate_auto_fix_async(self, code: str, issues: list[dict[str, Any]], language: str, filename: str) -> dict[str, Any]:
         """Auto fix generation: yields diff blocks."""
         prompt = f"""
 We have this file '{filename}':

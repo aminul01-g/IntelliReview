@@ -1,7 +1,8 @@
-import json
-from typing import Dict, Any, List
-from sqlalchemy import select, func
+from typing import Any
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from backend.api.models import Feedback
 
 
@@ -11,19 +12,10 @@ class PatternLearner:
     def __init__(self):
         self.model_name = "Gemini-3.5-Flash"
 
-    async def get_rule_statistics(self, db: AsyncSession) -> List[Dict[str, Any]]:
+    async def get_rule_statistics(self, db: AsyncSession) -> list[dict[str, Any]]:
         """Calculate acceptance rate for each rule from the feedback table."""
-        # Query: Count accept vs reject per rule_id
-        stmt = (
-            select(
-                Feedback.rule_id,
-                func.sum(
-                    Feedback.feedback_type.label("accept_count")  # We will evaluate feedback_type in python to be simple and DB agnostic
-                ).label("dummy"),
-            )
-            .group_by(Feedback.rule_id)
-        )
-        # To be fully compatible across SQL dialects, fetch feedback raw records and group in Python
+        # Fetch feedback raw records and group in Python, to stay
+        # compatible across SQL dialects.
         raw_stmt = select(Feedback)
         result = await db.execute(raw_stmt)
         feedbacks = result.scalars().all()
@@ -75,7 +67,6 @@ class PatternLearner:
 
         demoted = [s["rule_id"] for s in stats if s["status"] == "DEMOTED"]
         ignored = [s["rule_id"] for s in stats if s["status"] == "IGNORED"]
-        active = [s["rule_id"] for s in stats if s["status"] == "ACTIVE"]
 
         summary = "### Auto-Learned Rules from Feedback Telemetry\n\n"
         if demoted:

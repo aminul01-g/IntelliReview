@@ -47,6 +47,11 @@ requests>=2.31.0
 pyyaml>=6.0.1
 sarif-om>=1.0.4
 
+# Testing
+# pytest-asyncio is required by the 10 @pytest.mark.asyncio tests; it lives here
+# (not just in CI) so a plain `pip install -r requirements.txt` can run the suite.
+pytest-asyncio>=0.23.0
+
 # Agentic Integrations
 mcp>=1.0.0
 PyGithub>=2.1.1

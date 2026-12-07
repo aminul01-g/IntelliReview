@@ -232,10 +232,18 @@ Create a unified diff matching the changes to fix these issues. Return the diff 
         }
 
     def _generate_mock_response(self, prompt: str) -> str:
-        """Mock fallback engine producing valid responses if Gemini is not set."""
+        """Deterministic demo output used when no LLM key is configured.
+
+        Every response is explicitly labelled: canned text must never be
+        mistaken for an AI analysis of the user's code.
+        """
+        marker = "[Demo mode: no LLM API key configured. This is canned example output, not an analysis of your code.]"
+        if "unified diff" in prompt:
+            return "# [Demo fix: no LLM API key configured - no real fix was generated]"
         if "alternative clean fix" in prompt:
             # Extract mock code lines
             lines = [
+                "# [Demo fix: no LLM API key configured - illustrative refactor only]",
                 "def process_user_data(user_id, input_data):",
                 "    # Refactored securely without eval() and using parameterized database statements",
                 "    cleaned_data = str(input_data).strip()",
@@ -247,11 +255,12 @@ Create a unified diff matching the changes to fix these issues. Return the diff 
         if "structured suggestion in JSON format" in prompt:
             return json.dumps({
                 "suggestion": "Implement query sanitization and parameter binding.",
-                "explanation": "Direct interpolation of variables into SQL commands permits command injections.",
-                "confidence": 0.95
+                "explanation": f"{marker} Example suggestion: direct interpolation of variables into SQL commands permits injection.",
+                "confidence": 0.0,
+                "is_mock": True
             })
             
         if "Architectural" in prompt or "Problem Statement" in prompt:
-            return "Based on analysis, the high coupling in this module can be solved by introducing a Strategy pattern: 1) Extract business logic to distinct strategy classes; 2) Pass strategy classes dynamically during engine creation; 3) Inject mocking strategies during testing."
+            return f"{marker} Example: high coupling can be reduced with a Strategy pattern: extract business logic into strategy classes, pass them dynamically, and inject mocks in tests."
             
-        return "Clean code review summary: AST parsers detect no severe code vulnerabilities. Code meets maintainability baselines with acceptable complexity."
+        return f"{marker} No automated assessment was performed."

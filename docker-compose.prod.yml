@@ -34,7 +34,7 @@ services:
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
       - HUGGINGFACE_API_KEY=${HUGGINGFACE_API_KEY}
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
-      - SECRET_KEY=${SECRET_KEY:-default-insecure-secret-key-change-in-production-123456}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set - generate one with: python -c "import secrets; print(secrets.token_urlsafe(32))"}
     depends_on:
       postgres:
         condition: service_healthy

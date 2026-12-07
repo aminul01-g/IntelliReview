@@ -10,21 +10,18 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import ValidationError as PydanticValidationError
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
-from slowapi.util import get_remote_address
 
 from backend.api.database import Base, engine
+from backend.api.limiter import limiter
 from backend.api.routes import router
 from backend.config.settings import settings
 
 # Setup logging
 logging.basicConfig(level=getattr(logging, settings.LOG_LEVEL, logging.INFO))
 logger = logging.getLogger(__name__)
-
-# Initialize Limiter
-limiter = Limiter(key_func=get_remote_address)
 
 
 @asynccontextmanager
@@ -115,6 +112,17 @@ async def health_check(request: Request):
 
 # ── Serve Frontend SPA Static Assets ──
 FRONTEND_DIST = "frontend/dist"
+
+
+def resolve_within(root: str, relative: str) -> str | None:
+    """Resolve *relative* under *root*, returning None if it escapes (CWE-22)."""
+    root_real = os.path.realpath(root)
+    candidate = os.path.realpath(os.path.join(root_real, relative))
+    if candidate == root_real or candidate.startswith(root_real + os.sep):
+        return candidate
+    return None
+
+
 if os.path.exists(FRONTEND_DIST):
     logger.info(f"Frontend build folder found at {FRONTEND_DIST}. Enabling SPA hosting.")
     app.mount("/assets", StaticFiles(directory=os.path.join(FRONTEND_DIST, "assets")), name="assets")
@@ -126,9 +134,11 @@ if os.path.exists(FRONTEND_DIST):
         if full_path.startswith((api_prefix, "docs", "openapi.json", "assets/")):
             raise HTTPException(status_code=404, detail="Not Found")
 
-        # Serve static file from dist root (e.g. favicon.ico) if it exists
-        file_path = os.path.join(FRONTEND_DIST, full_path)
-        if full_path and os.path.isfile(file_path):
+        # Serve static file from dist root (e.g. favicon.ico) if it exists.
+        # Resolve against the dist root and reject path traversal: the raw
+        # path must never escape frontend/dist (CWE-22).
+        file_path = resolve_within(FRONTEND_DIST, full_path)
+        if full_path and file_path and os.path.isfile(file_path):
             return FileResponse(file_path)
 
         # Fallback to SPA root index.html

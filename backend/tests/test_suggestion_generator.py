@@ -37,7 +37,10 @@ async def test_generate_alternative_fix_async(generator):
 async def test_generate_general_review_async(generator):
     issues = [{"message": "SQL Injection"}]
     response = await generator.generate_general_review_async("db.execute(query)", issues, "python")
-    assert "Clean code review summary" in response
+    # Without an API key the output must be clearly labelled demo text,
+    # never presented as a real AI review.
+    assert "Demo mode" in response
+    assert "not an analysis of your code" in response
 
 @pytest.mark.asyncio
 async def test_generate_architectural_hypothesis(generator):
@@ -50,7 +53,7 @@ async def test_generate_auto_fix_async(generator):
     issues = [{"line": 10, "message": "SQL Injection"}]
     response = await generator.generate_auto_fix_async("code", issues, "python", "file.py")
     assert response["file_path"] == "file.py"
-    assert "Clean code review summary" in response["diff"]
+    assert "Demo fix" in response["diff"]
 
 @pytest.mark.asyncio
 async def test_call_gemini_httpx_success():

@@ -33,12 +33,18 @@ class Settings(BaseSettings):
     def _reject_placeholder_secret(cls, value: str) -> str:
         if not value or len(value) < 32:
             raise ValueError("SECRET_KEY must be at least 32 characters")
-        if value in {
-            "your-super-secret-key-change-in-production-12345",
-            "your-super-secret-key-change-in-production",
+        lowered = value.lower()
+        forbidden_fragments = (
+            "change-in-production",
             "change-me",
-            "secret",
-        }:
+            "insecure",
+            "placeholder",
+            "your-secret",
+            "your-super-secret",
+        )
+        if any(fragment in lowered for fragment in forbidden_fragments):
+            raise ValueError("SECRET_KEY must not be a placeholder value")
+        if lowered in {"secret", "default", "password"}:
             raise ValueError("SECRET_KEY must not be a placeholder value")
         return value
 

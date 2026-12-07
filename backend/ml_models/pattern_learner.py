@@ -35,12 +35,12 @@ class PatternLearner:
             total = counts["accepted"] + counts["rejected"]
             acc_rate = counts["accepted"] / total if total > 0 else 0.0
             
-            # Status: DEMOTED if rejected often, ACTIVE otherwise
+            # Status: IGNORED when consistently rejected, DEMOTED when often rejected
             status = "ACTIVE"
-            if total >= 3 and acc_rate < 0.3:
-                status = "DEMOTED"
-            elif total >= 5 and acc_rate < 0.15:
+            if total >= 5 and acc_rate < 0.15:
                 status = "IGNORED"
+            elif total >= 3 and acc_rate < 0.3:
+                status = "DEMOTED"
 
             rule_stats.append({
                 "rule_id": r_id,

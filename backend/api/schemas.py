@@ -120,6 +120,7 @@ class Issue(BaseModel):
 class Metrics(BaseModel):
     lines_of_code: int
     complexity: float | None = None
+    cyclomatic_complexity: float | None = None
     maintainability_index: float | None = None
     duplication_percentage: float | None = None
     cognitive_complexity: float | None = None

@@ -41,28 +41,30 @@ def create_access_token(email: str, expires_delta: timedelta | None = None) -> s
     else:
         expire = datetime.now(UTC) + timedelta(hours=settings.JWT_EXPIRY_HOURS)
 
-    to_encode = {"sub": email, "exp": expire.timestamp()}
+    to_encode = {"sub": email, "exp": expire.timestamp(), "type": "access"}
     encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
     return encoded_jwt
 
 
 def create_refresh_token(email: str) -> str:
     expire = datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_EXPIRY_DAYS)
-    to_encode = {"sub": email, "exp": expire.timestamp(), "refresh": True}
+    to_encode = {"sub": email, "exp": expire.timestamp(), "refresh": True, "type": "refresh"}
     encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
     return encoded_jwt
 
 
 def verify_token(token: str) -> str | None:
-    """Verify a token and return the email if valid."""
+    """Verify an *access* token and return the email if valid.
+
+    Refresh tokens are deliberately rejected here: they are long-lived and
+    may only be exchanged at /auth/refresh.
+    """
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None:
+        if payload.get("refresh") or payload.get("type") == "refresh":
             return None
-        # Check expiration
-        exp = payload.get("exp")
-        if exp and datetime.now(UTC).timestamp() > exp:
+        email: str | None = payload.get("sub")
+        if email is None:
             return None
         return email
     except JWTError:

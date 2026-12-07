@@ -44,7 +44,9 @@ class ComplexityAnalyzer:
         
         return {
             "lines_of_code": loc,
+            "complexity": round(float(cc), 2),
             "average_complexity": round(float(cc), 2),
+            "cyclomatic_complexity": round(float(cc), 2),
             "cognitive_complexity": cognitive,
             "maintainability_index": mi
         }

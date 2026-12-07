@@ -1,10 +1,11 @@
 import hashlib
 import logging
+import secrets
 import time
-import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +28,7 @@ from backend.api.auth import (
     verify_password,
 )
 from backend.api.database import get_async_db
+from backend.api.limiter import ANALYSIS_RATE_LIMIT, AUTH_RATE_LIMIT, limiter
 from backend.api.models import (
     Analysis,
     ApiKey,
@@ -84,11 +86,44 @@ async def write_audit_log(db: AsyncSession, user_id: int | None, action: str, de
     await db.commit()
 
 
+_VALID_SEVERITIES = {"critical", "high", "medium", "low", "info"}
+
+
+def normalize_finding(finding: Any) -> dict[str, Any] | None:
+    """Coerce a finding (static or LLM-generated) into the Issue contract.
+
+    LLM output is untrusted: a missing or non-numeric ``line`` used to raise
+    inside ``Issue(**i)`` and turn a whole analysis into a 500. Invalid
+    findings are dropped instead; valid fields are coerced.
+    """
+    if not isinstance(finding, dict):
+        return None
+    message = str(finding.get("message") or "").strip()
+    if not message:
+        return None
+    try:
+        line = int(finding.get("line", 0))
+    except (TypeError, ValueError):
+        line = 0
+    severity = str(finding.get("severity") or "info").lower()
+    if severity not in _VALID_SEVERITIES:
+        severity = "info"
+    return {
+        **finding,
+        "type": str(finding.get("type") or "general"),
+        "severity": severity,
+        "line": max(line, 0),
+        "message": message,
+        "suggestion": str(finding.get("suggestion") or ""),
+    }
+
+
 # =============================================================================
 # AUTHENTICATION
 # =============================================================================
 
 @router.post("/auth/register", response_model=Token, status_code=status.HTTP_201_CREATED)
+@limiter.limit(AUTH_RATE_LIMIT)
 async def register(request: Request, data: UserCreate, db: AsyncSession = Depends(get_async_db)):
     # Check if user exists
     stmt = select(User).where(User.email == data.email)
@@ -109,6 +144,7 @@ async def register(request: Request, data: UserCreate, db: AsyncSession = Depend
 
 
 @router.post("/auth/login", response_model=Token)
+@limiter.limit(AUTH_RATE_LIMIT)
 async def login(request: Request, data: UserLogin, db: AsyncSession = Depends(get_async_db)):
     stmt = select(User).where(User.email == data.email)
     res = await db.execute(stmt)
@@ -125,7 +161,8 @@ async def login(request: Request, data: UserLogin, db: AsyncSession = Depends(ge
 
 
 @router.post("/auth/refresh", response_model=Token)
-async def refresh(data: dict[str, str], db: AsyncSession = Depends(get_async_db)):
+@limiter.limit(AUTH_RATE_LIMIT)
+async def refresh(request: Request, data: dict[str, str], db: AsyncSession = Depends(get_async_db)):
     refresh_token = data.get("refresh_token")
     if not refresh_token:
         raise HTTPException(status_code=400, detail="Refresh token is required")
@@ -157,20 +194,67 @@ async def get_me(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/auth/github", response_model=Token)
-async def github_oauth_mock(request: Request, payload: dict[str, str], db: AsyncSession = Depends(get_async_db)):
-    """Mock GitHub OAuth flow. Exchanges code for token."""
+@limiter.limit(AUTH_RATE_LIMIT)
+async def github_oauth(request: Request, payload: dict[str, str], db: AsyncSession = Depends(get_async_db)):
+    """Exchange a GitHub OAuth *code* for an account.
+
+    Requires GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET to be configured; the
+    previous implementation logged every caller into a shared mock account,
+    which was an authentication bypass.
+    """
     code = payload.get("code")
     if not code:
         raise HTTPException(status_code=400, detail="Code parameter required")
+    if not settings.GITHUB_CLIENT_ID or not settings.GITHUB_CLIENT_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail="GitHub OAuth is not configured on this server",
+        )
 
-    # In mock mode, we auto-register/login the user
-    email = "github_user@example.com"
+    async with httpx.AsyncClient(timeout=15) as client:
+        token_response = await client.post(
+            "https://github.com/login/oauth/access_token",
+            headers={"Accept": "application/json"},
+            data={
+                "client_id": settings.GITHUB_CLIENT_ID,
+                "client_secret": settings.GITHUB_CLIENT_SECRET,
+                "code": code,
+            },
+        )
+        gh_token = token_response.json().get("access_token") if token_response.status_code == 200 else None
+        if not gh_token:
+            raise HTTPException(status_code=401, detail="GitHub rejected the OAuth code")
+
+        user_response = await client.get(
+            "https://api.github.com/user",
+            headers={"Authorization": f"Bearer {gh_token}", "Accept": "application/vnd.github+json"},
+        )
+        if user_response.status_code != 200:
+            raise HTTPException(status_code=401, detail="Could not read the GitHub profile")
+        profile = user_response.json()
+
+        email = profile.get("email")
+        if not email:
+            emails_response = await client.get(
+                "https://api.github.com/user/emails",
+                headers={"Authorization": f"Bearer {gh_token}", "Accept": "application/vnd.github+json"},
+            )
+            if emails_response.status_code == 200:
+                primary = next(
+                    (item["email"] for item in emails_response.json()
+                     if item.get("primary") and item.get("verified")),
+                    None,
+                )
+                email = primary
+    if not email:
+        raise HTTPException(status_code=400, detail="GitHub account has no verified email address")
+
     stmt = select(User).where(User.email == email)
     res = await db.execute(stmt)
     user = res.scalar_one_or_none()
-
     if not user:
-        user = User(email=email, hashed_password=hash_password("github_oauth_dummy_pass"), github_token=f"gh_token_{uuid.uuid4().hex}")
+        # Random, unusable local password: this account authenticates via GitHub.
+        user = User(email=email, hashed_password=hash_password(secrets.token_urlsafe(48)))
         db.add(user)
         await db.commit()
         await db.refresh(user)
@@ -279,6 +363,7 @@ async def create_project_custom_rule(project_id: int, data: CustomRuleCreate, cu
 # =============================================================================
 
 @router.post("/review/analyze", response_model=AnalysisResponse)
+@limiter.limit(ANALYSIS_RATE_LIMIT)
 async def analyze_snippet(request: Request, data: AnalysisRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
     start_time = time.time()
     
@@ -286,6 +371,15 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
     line_count = len(data.code.splitlines())
     if line_count > settings.MAX_FILE_SIZE_LINES:
         raise HTTPException(status_code=400, detail=f"File too large. Max supported is {settings.MAX_FILE_SIZE_LINES} lines.")
+    if len(data.code.encode("utf-8")) > settings.MAX_FILE_SIZE_BYTES:
+        raise HTTPException(status_code=400, detail=f"File too large. Max supported is {settings.MAX_FILE_SIZE_BYTES // 1024} KiB.")
+
+    if data.project_id is not None:
+        project_res = await db.execute(
+            select(Project).where(Project.id == data.project_id, Project.user_id == current_user.id)
+        )
+        if project_res.scalar_one_or_none() is None:
+            raise HTTPException(status_code=404, detail="Project not found")
 
     lang = data.language or "python"
     filepath = data.file_path or "snippet.py"
@@ -355,6 +449,11 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
         # Calibrate & filter via Orchestrator
         orchestrator = SeverityOrchestrator(db)
         calibrated_findings = await orchestrator.calibrate(data.project_id, current_user.id, raw_findings)
+        # LLM output is untrusted; normalise before it reaches the Issue schema.
+        calibrated_findings = [
+            normalised for finding in calibrated_findings
+            if (normalised := normalize_finding(finding)) is not None
+        ]
 
         # Generate File review overview
         generator = SuggestionGenerator()
@@ -442,6 +541,13 @@ async def ignore_pattern(payload: dict[str, Any], current_user: User = Depends(g
     if not rule_id:
         raise HTTPException(status_code=400, detail="rule_id parameter is required")
 
+    if project_id is not None:
+        project_res = await db.execute(
+            select(Project).where(Project.id == project_id, Project.user_id == current_user.id)
+        )
+        if project_res.scalar_one_or_none() is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+
     # Save to ignored rules
     ignore = IgnoredRule(
         user_id=current_user.id,
@@ -456,6 +562,11 @@ async def ignore_pattern(payload: dict[str, Any], current_user: User = Depends(g
 
 @router.post("/review/feedback")
 async def record_feedback(data: FeedbackCreate, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
+    analysis_res = await db.execute(
+        select(Analysis).where(Analysis.id == data.analysis_id, Analysis.user_id == current_user.id)
+    )
+    if analysis_res.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Analysis not found")
     feedback = Feedback(
         user_id=current_user.id,
         analysis_id=data.analysis_id,
@@ -473,13 +584,22 @@ async def record_feedback(data: FeedbackCreate, current_user: User = Depends(get
 # =============================================================================
 
 @router.post("/rules-studio/evaluate")
-async def evaluate_studio_rule(payload: dict[str, str]):
+async def evaluate_studio_rule(
+    payload: dict[str, str],
+    current_user: User = Depends(get_current_user),
+):
     yaml_def = payload.get("yaml_definition")
     code = payload.get("code")
     language = payload.get("language", "python")
 
     if not yaml_def or not code:
         raise HTTPException(status_code=400, detail="yaml_definition and code are required")
+    if len(code.splitlines()) > settings.MAX_FILE_SIZE_LINES:
+        raise HTTPException(status_code=400, detail="Code sample is too large")
+    if len(code.encode("utf-8")) > settings.MAX_FILE_SIZE_BYTES:
+        raise HTTPException(status_code=400, detail="Code sample is too large")
+    if len(yaml_def.encode("utf-8")) > 64 * 1024:
+        raise HTTPException(status_code=400, detail="Rule definition is too large")
 
     engine = CustomRuleEngine(rules_yaml=yaml_def)
     findings = engine.evaluate(code, "test_file", language)

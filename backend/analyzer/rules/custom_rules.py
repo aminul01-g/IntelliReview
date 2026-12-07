@@ -19,30 +19,49 @@ class CustomRuleEngine:
                     self.rules.extend(parsed)
                 elif isinstance(parsed, dict) and "rules" in parsed:
                     self.rules.extend(parsed["rules"])
+                elif isinstance(parsed, dict):
+                    # Rules Studio saves a single flat rule
+                    # (name/severity/pattern/message); accept it too.
+                    self.rules.append(parsed)
             # User-supplied rules YAML; invalid input is ignored rather
             # than breaking analysis.
             except Exception:
 
                 logger.warning("Ignoring invalid custom rules YAML", exc_info=True)
 
+    @staticmethod
+    def _normalise_patterns(rule: dict[str, Any]) -> list[dict[str, str]]:
+        raw = rule.get("patterns")
+        if raw is None and rule.get("pattern"):
+            raw = [{"type": rule.get("pattern_type", "regex"), "value": rule["pattern"]}]
+        patterns: list[dict[str, str]] = []
+        for item in raw or []:
+            if isinstance(item, str):
+                patterns.append({"type": "regex", "value": item})
+            elif isinstance(item, dict) and item.get("value"):
+                patterns.append({"type": item.get("type", "regex"), "value": item["value"]})
+        return patterns
+
     def evaluate(self, code: str, filepath: str, language: str) -> list[dict[str, Any]]:
         findings = []
         lines = code.splitlines()
 
         for rule in self.rules:
-            rule_id = rule.get("id", "custom-rule")
+            if not isinstance(rule, dict):
+                continue
+            rule_id = rule.get("id") or rule.get("name") or "custom-rule"
             rule_name = rule.get("name", "Custom Rule")
-            severity = rule.get("severity", "medium").lower()
+            severity = str(rule.get("severity", "medium")).lower()
             message = rule.get("message", "Custom rule triggered")
             suggestion = rule.get("suggestion", "Fix the matching logic")
-            
+
             # Filter by language
             target_langs = rule.get("languages", [])
             if target_langs and language.lower() not in [l.lower() for l in target_langs]:
                 continue
-                
+
             # Perform patterns checks
-            for pattern_def in rule.get("patterns", []):
+            for pattern_def in self._normalise_patterns(rule):
                 pattern_type = pattern_def.get("type", "regex")
                 match_str = pattern_def.get("value", "")
                 

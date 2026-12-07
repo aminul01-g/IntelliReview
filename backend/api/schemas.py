@@ -190,3 +190,23 @@ class PatternLearnerRule(BaseModel):
     acceptance_rate: float
     total_reviews: int
     status: str  # ACTIVE, DEMOTED, IGNORED
+
+
+# Repository intelligence schemas
+class RepoFile(BaseModel):
+    path: str = Field(..., min_length=1, max_length=300)
+    content: str = Field(..., max_length=400_000)
+
+
+class RepoAnalyzeRequest(BaseModel):
+    files: list[RepoFile] = Field(..., min_length=1, max_length=60)
+    changed_paths: list[str] = Field(default_factory=list, max_length=200)
+    forbidden_layers: list[tuple[str, str]] = Field(default_factory=list, max_length=20)
+
+
+class RepoAnalyzeResponse(BaseModel):
+    summary: dict[str, Any]
+    impact: dict[str, Any]
+    architecture: list[dict[str, Any]]
+    debt: dict[str, Any]
+    unresolvedImports: dict[str, list[str]]

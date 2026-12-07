@@ -371,6 +371,27 @@ python docs/generate_docs.py
 
 ---
 
+## 🧭 Repository Intelligence (innovation mission)
+
+IntelliReview now analyses a **whole repository snapshot**, not just one file:
+
+- **Change impact** — reverse import graph, impacted modules, affected tests and a
+  0–100 risk score where every factor is listed.
+- **Architecture findings** — circular dependencies, stable modules depending on
+  unstable ones, god modules, orphan modules and optional forbidden-layer boundaries.
+- **Technical debt** — per-file score from size, decision complexity, coupling, cycles
+  and duplication, with hotspots ranked.
+
+Everything here is deterministic: no LLM is involved, so a finding is reproducible and
+can be argued with. The AI review layer stays separate.
+
+- Backend: `backend/repo_intel/`, endpoint `POST /api/v1/repo-intel/analyze`
+- Frontend: `/repo-intel` page
+- Tests: `backend/tests/test_repo_intel.py` (27)
+- Design and evidence: [`docs/innovation/`](docs/innovation/)
+
+---
+
 ## 📄 License
 
 This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.

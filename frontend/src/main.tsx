@@ -15,6 +15,7 @@ import MetricsDashboard from './pages/MetricsDashboard';
 import ResearchDashboard from './pages/ResearchDashboard';
 import ScanHistory from './pages/ScanHistory';
 import Profile from './pages/Profile';
+import RepoIntelligence from './pages/RepoIntelligence';
 import Login from './pages/Login';
 import Register from './pages/Register';
 
@@ -31,7 +32,8 @@ import {
   LogOut, 
   Sun, 
   Moon,
-  ShieldCheck
+  ShieldCheck,
+  Layers
 } from 'lucide-react';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -67,6 +69,7 @@ const NavigationSidebar = () => {
     { path: '/projects', label: 'My Projects', icon: FolderGit2 },
     { path: '/upload', label: 'Upload & Ingest', icon: UploadCloud },
     { path: '/review', label: 'Review Workspace', icon: ShieldCheck },
+    { path: '/repo-intel', label: 'Repo Intelligence', icon: Layers },
     { path: '/rules-studio', label: 'Rules Studio', icon: Terminal },
     { path: '/metrics', label: 'Metrics', icon: BarChart3 },
     { path: '/research', label: 'Research', icon: SlidersHorizontal },
@@ -179,6 +182,7 @@ const App: React.FC = () => {
                       <Route path="/projects" element={<Projects />} />
                       <Route path="/upload" element={<Upload />} />
                       <Route path="/review" element={<ReviewEngine />} />
+                      <Route path="/repo-intel" element={<RepoIntelligence />} />
                       <Route path="/rules-studio" element={<RulesStudio />} />
                       <Route path="/metrics" element={<MetricsDashboard />} />
                       <Route path="/research" element={<ResearchDashboard />} />

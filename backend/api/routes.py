@@ -55,6 +55,8 @@ from backend.api.schemas import (
     ProjectCreate,
     ProjectResponse,
     ProjectUpdate,
+    RepoAnalyzeRequest,
+    RepoAnalyzeResponse,
     Token,
     UserCreate,
     UserLogin,
@@ -67,6 +69,7 @@ from backend.config.settings import settings
 from backend.ml_models.agents.parallel_agents import MultiAgentOrchestrator
 from backend.ml_models.generators.suggestion_generator import SuggestionGenerator
 from backend.ml_models.pattern_learner import PatternLearner
+from backend.repo_intel import SourceFile, analyze_repository
 
 logger = logging.getLogger(__name__)
 
@@ -840,3 +843,30 @@ async def delete_api_key(key_id: int, current_user: User = Depends(get_current_u
     await db.execute(stmt)
     await db.commit()
     return {"message": "API key revoked successfully."}
+
+
+# =============================================================================
+# REPOSITORY INTELLIGENCE (deterministic, repo-wide)
+# =============================================================================
+
+@router.post("/repo-intel/analyze", response_model=RepoAnalyzeResponse)
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def analyze_repository_snapshot(
+    request: Request,
+    data: RepoAnalyzeRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Analyse a repository snapshot: impact, architecture smells and debt.
+
+    Entirely deterministic: the same snapshot always produces the same report.
+    AI commentary is deliberately not part of this endpoint.
+    """
+    try:
+        report = analyze_repository(
+            [SourceFile(path=item.path, content=item.content) for item in data.files],
+            changed_paths=data.changed_paths,
+            forbidden_layers=[(source, target) for source, target in data.forbidden_layers],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return report.to_dict()

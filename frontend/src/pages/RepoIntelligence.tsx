@@ -52,7 +52,11 @@ interface SymbolHit {
   path: string; name: string; kind: string; line: number; signature: string;
   docstring: string | null; score: number; matchedOn: string[];
 }
-interface DiffFinding { type: string; severity: string; line: number; message: string; verification?: { status: string } }
+interface DiffFinding { type: string; severity: string; line: number; message: string; verification?: { status: string; method?: string } }
+interface XfileFinding {
+  type: string; severity: string; line: number; message: string;
+  verification?: { status: string; method?: string; explanation?: string; evidence_chain?: string[] };
+}
 interface DiffResponse {
   verdict: 'block' | 'warn' | 'pass'; reasons: string[];
   summary: { filesChanged: number; additions: number; deletions: number; findingsBySeverity: Record<string, number>; confirmedSecurityFindings: number };
@@ -115,6 +119,8 @@ const RepoIntelligence: React.FC = () => {
   const [neighbors, setNeighbors] = useState<{ path: string; imports: string[]; importedBy: string[] } | null>(null);
   const [diffText, setDiffText] = useState('');
   const [diffResult, setDiffResult] = useState<DiffResponse | null>(null);
+  const [xfilePath, setXfilePath] = useState('');
+  const [xfileFindings, setXfileFindings] = useState<XfileFinding[] | null>(null);
   const [suggestPath, setSuggestPath] = useState('');
   const [suggestResult, setSuggestResult] = useState<SuggestResponse | null>(null);
   const [gateResult, setGateResult] = useState<GateResponse | null>(null);
@@ -155,6 +161,12 @@ const RepoIntelligence: React.FC = () => {
   const runDiffReview = () => { void sectionCall('diff', async () => {
     const { data } = await api.post<DiffResponse>('/repo-intel/diff-review', { files, diff: diffText });
     setDiffResult(data);
+  }); };
+
+  const runXfile = () => { void sectionCall('xfile', async () => {
+    if (!xfilePath) { setSectionError('Pick a Python file from the snapshot first.'); return; }
+    const { data } = await api.post('/repo-intel/crossfile-verify', { files, path: xfilePath });
+    setXfileFindings(data.findings || []);
   }); };
 
   const runSuggest = () => { void sectionCall('suggest', async () => {
@@ -539,7 +551,7 @@ const RepoIntelligence: React.FC = () => {
                 {file.findings.map((finding, idx) => (
                   <p key={idx} className="text-xs text-slate-600 dark:text-slate-300 mt-1">
                     <span className="font-semibold uppercase">{finding.severity}</span> line {finding.line}: {finding.type} — {finding.message}
-                    {finding.verification?.status === 'confirmed' && <span className="text-rose-600 dark:text-rose-400 font-semibold"> · dataflow confirmed</span>}
+                    {finding.verification?.status === 'confirmed' && <span className="text-rose-600 dark:text-rose-400 font-semibold"> · dataflow confirmed{finding.verification.method === 'crossfile-taint' ? ' (cross-file)' : ''}</span>}
                   </p>
                 ))}
               </div>
@@ -547,6 +559,49 @@ const RepoIntelligence: React.FC = () => {
             {diffResult.skippedPaths.length > 0 && (
               <p className="text-xs text-amber-600 dark:text-amber-400">Skipped invalid diff paths: {diffResult.skippedPaths.map((s) => s.path).join(', ')}</p>
             )}
+          </div>
+        )}
+      </section>
+
+      {/* Cross-file flow check */}
+      <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
+        <h2 className="font-semibold flex items-center gap-2"><GitBranch size={17} /> Cross-file flow check</h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Trace whether untrusted data crosses function boundaries into a sink (Python snapshots): caller parameters → callee sink, using call-graph summaries. Findings without a cross-function hop keep their single-file verdict.
+        </p>
+        <div className="flex gap-2">
+          <select value={xfilePath} onChange={(e) => setXfilePath(e.target.value)}
+            className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-sm">
+            <option value="">Select a Python file from the snapshot…</option>
+            {files.filter((f) => f.path.endsWith('.py')).map((f) => <option key={f.path} value={f.path}>{f.path}</option>)}
+          </select>
+          <button onClick={runXfile} disabled={!files.length || sectionBusy === 'xfile'}
+            className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+            {sectionBusy === 'xfile' ? <Loader2 size={15} className="animate-spin" /> : <GitBranch size={15} />} Trace flows
+          </button>
+        </div>
+        {xfileFindings !== null && xfileFindings.length === 0 && (
+          <p className="text-sm text-slate-500 dark:text-slate-400">No security findings in this file.</p>
+        )}
+        {xfileFindings !== null && xfileFindings.length > 0 && (
+          <div className="space-y-2">
+            {xfileFindings.map((finding, idx) => (
+              <div key={`${finding.type}-${finding.line}-${idx}`} className="rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 text-sm">
+                <p>
+                  <span className="font-semibold uppercase">{finding.severity}</span>{' '}
+                  <span className="font-mono text-xs">{finding.type} · line {finding.line}</span>
+                  {finding.verification?.method === 'crossfile-taint' && (
+                    <span className="text-rose-600 dark:text-rose-400 font-semibold"> · cross-file confirmed</span>
+                  )}
+                  {finding.verification && finding.verification.method !== 'crossfile-taint' && (
+                    <span className="text-slate-400"> · {finding.verification.status}</span>
+                  )}
+                </p>
+                {finding.verification?.explanation && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{finding.verification.explanation}</p>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </section>

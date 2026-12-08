@@ -35,6 +35,7 @@ const ReviewEngine: React.FC = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisMetrics, setAnalysisMetrics] = useState<any>(null);
   const [activeFixMessage, setActiveFixMessage] = useState<string | null>(null);
+  const [hideRepeats, setHideRepeats] = useState(false);
 
   // Keep a history of code revisions to support Undo operations
   const [codeHistory, setCodeHistory] = useState<string[]>([]);
@@ -116,7 +117,8 @@ const ReviewEngine: React.FC = () => {
         code,
         language,
         file_path: filePath,
-        project_id: selectedProjectId ? Number(selectedProjectId) : null
+        project_id: selectedProjectId ? Number(selectedProjectId) : null,
+        options: hideRepeats ? { suppress_repeats: true } : undefined
       };
 
       const response = await api.post('/review/analyze', payload);
@@ -258,6 +260,12 @@ const ReviewEngine: React.FC = () => {
               Undo
             </button>
           )}
+
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 cursor-pointer select-none"
+            title="Hide findings already reported by your earlier scans of this file">
+            <input type="checkbox" checked={hideRepeats} onChange={(e) => setHideRepeats(e.target.checked)} className="accent-primary" />
+            Hide repeats
+          </label>
 
           <button
             disabled={isAnalyzing}

@@ -129,6 +129,8 @@ class Issue(BaseModel):
     # backend/analyzer/detectors/verification.py). Absent when no verifier
     # exists for the rule — never fabricated.
     verification: dict[str, Any] | None = None
+    # Repeat/new annotation vs this user's earlier scans of the same file.
+    history: dict[str, Any] | None = None
 
 
 class Metrics(BaseModel):
@@ -156,6 +158,8 @@ class AnalysisResponse(BaseModel):
     analyzed_at: datetime
     processing_time: float | None = None
     auto_fixes: list[AutoFix] | None = None
+    # Repeat findings removed because options.suppress_repeats was set.
+    suppressed_repeats: int = 0
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -260,6 +264,11 @@ class GateEvaluateRequest(BaseModel):
     changed_paths: list[str] = Field(default_factory=list, max_length=200)
     diff: str | None = Field(default=None, max_length=1_000_000)
     thresholds: GateThresholds | None = None
+
+
+class CrossfileVerifyRequest(BaseModel):
+    files: list[RepoFile] = Field(..., min_length=1, max_length=60)
+    path: str = Field(..., min_length=1, max_length=300)
 
 
 class RepoSnapshotCreate(BaseModel):

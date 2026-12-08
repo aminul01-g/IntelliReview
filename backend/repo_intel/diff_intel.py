@@ -23,6 +23,7 @@ still exact for the lines that are scanned.
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -30,8 +31,11 @@ from typing import Any
 from backend.analyzer.detectors.scanners import SecurityScanner
 from backend.analyzer.detectors.verification import verify_findings
 
+from .crossfile_taint import verify_crossfile_findings
 from .graph import SourceFile, normalize_repo_path
 from .service import analyze_repository
+
+logger = logging.getLogger(__name__)
 
 MAX_DIFF_BYTES = 1_000_000
 MAX_DIFF_FILES = 60
@@ -241,6 +245,12 @@ def analyze_diff(
                 findings = _scan_snapshot_file(
                     content, file_diff.path, language or "python", added,
                 )
+            # Upgrade with cross-function/cross-file flow evidence when the
+            # snapshot lets us trace callers/callees into the sink.
+            try:
+                findings = verify_crossfile_findings(files, file_diff.path, findings)
+            except Exception:
+                logger.debug("crossfile upgrade failed for %s", file_diff.path, exc_info=True)
         else:
             findings = _scan_hunk_text(file_diff, language) if language != "other" else []
         for finding in findings:

@@ -25,6 +25,12 @@ export interface IssueType {
     evidence_chain?: string[];
     method?: string;
   };
+  // Repeat/new annotation vs earlier scans of the same file.
+  history?: {
+    status: 'repeat' | 'new';
+    previous_analysis_id?: number;
+    previous_seen_at?: string | null;
+  };
 }
 
 const VERIFICATION_LABELS: Record<string, string> = {
@@ -130,6 +136,15 @@ const SuggestionCard: React.FC<SuggestionCardProps> = ({
             </span>
           )}
           
+          {issue.history?.status === 'repeat' && (
+            <span
+              title={`Also reported in earlier scan #${issue.history.previous_analysis_id ?? '?'}${issue.history.previous_seen_at ? ` (${issue.history.previous_seen_at})` : ''}. Enable "Hide repeats" to filter these out.`}
+              className="px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20"
+            >
+              Repeat from earlier scan
+            </span>
+          )}
+
           {issue.verification && (
             <span
               title={issue.verification.explanation || issue.verification.method || ''}

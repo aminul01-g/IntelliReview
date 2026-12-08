@@ -18,6 +18,7 @@ from backend.analyzer.detectors.scanners import (
     SecurityScanner,
 )
 from backend.analyzer.detectors.verification import verify_findings
+from backend.analyzer.feedback.finding_history import annotate_repeats
 from backend.analyzer.feedback.severity_orchestrator import SeverityOrchestrator
 from backend.analyzer.rules.custom_rules import CustomRuleEngine
 from backend.api.auth import (
@@ -48,6 +49,7 @@ from backend.api.schemas import (
     ApiKeyCreate,
     ApiKeyResponse,
     AutoFix,
+    CrossfileVerifyRequest,
     CustomRuleCreate,
     CustomRuleResponse,
     FeedbackCreate,
@@ -78,6 +80,7 @@ from backend.ml_models.agents.parallel_agents import MultiAgentOrchestrator
 from backend.ml_models.generators.suggestion_generator import SuggestionGenerator
 from backend.ml_models.pattern_learner import PatternLearner
 from backend.repo_intel import SourceFile, analyze_repository
+from backend.repo_intel.crossfile_taint import verify_crossfile_findings
 from backend.repo_intel.diff_intel import analyze_diff
 from backend.repo_intel.explorer import explore_repository
 from backend.repo_intel.gate import evaluate_gate
@@ -536,6 +539,28 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
         orchestrator = SeverityOrchestrator(db)
         calibrated_findings = await orchestrator.calibrate(data.project_id, current_user.id, normalised_findings)
 
+        # Historical-finding awareness: annotate repeats vs this user's
+        # earlier scans of the same file (same project scope). Suppression
+        # only when explicitly requested via options.suppress_repeats.
+        suppressed_repeats = 0
+        history_stmt = (
+            select(Analysis.id, Analysis.issues, Analysis.created_at, Analysis.file_path)
+            .where(Analysis.user_id == current_user.id, Analysis.id != analysis.id, Analysis.file_path == filepath)
+            .order_by(Analysis.created_at.desc())
+            .limit(50)
+        )
+        if data.project_id is not None:
+            history_stmt = history_stmt.where(Analysis.project_id == data.project_id)
+        else:
+            history_stmt = history_stmt.where(Analysis.project_id.is_(None))
+        history_rows = (await db.execute(history_stmt)).all()
+        previous_issues = [(row.id, row.created_at, row.issues or []) for row in history_rows]
+        calibrated_findings, _repeat_count = annotate_repeats(calibrated_findings, previous_issues)
+        if bool((data.options or {}).get("suppress_repeats")):
+            kept = [f for f in calibrated_findings if (f.get("history") or {}).get("status") != "repeat"]
+            suppressed_repeats = len(calibrated_findings) - len(kept)
+            calibrated_findings = kept
+
         # Generate File review overview
         generator = SuggestionGenerator()
         try:
@@ -597,7 +622,8 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
             suggestions_count=len(calibrated_findings),
             analyzed_at=analysis.completed_at,
             processing_time=analysis.processing_time,
-            auto_fixes=[AutoFix(**af) for af in auto_fixes]
+            auto_fixes=[AutoFix(**af) for af in auto_fixes],
+            suppressed_repeats=suppressed_repeats,
         )
 
     except Exception as e:
@@ -1029,6 +1055,36 @@ async def repo_test_suggestions(request: Request, data: TestSuggestionsRequest, 
         return suggest_tests(_repo_files(data.files), data.path)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/repo-intel/crossfile-verify")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def crossfile_verify(request: Request, data: CrossfileVerifyRequest, current_user: User = Depends(get_current_user)):
+    """Scan one snapshot file and verify its security findings across
+    function boundaries (Python call-graph summaries over the snapshot).
+    Intra-file verdicts are kept where no cross-function hop exists."""
+    files = _repo_files(data.files)
+    try:
+        from backend.repo_intel.graph import normalize_repo_path
+
+        normalized = normalize_repo_path(data.path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    target = next((f for f in files if f.path == normalized), None)
+    if target is None:
+        raise HTTPException(status_code=400, detail=f"path not in snapshot: {normalized}")
+    normalised = [n for f in SecurityScanner().scan(target.content, normalized, target.language)
+                  if (n := normalize_finding(f)) is not None]
+    enriched = verify_findings(target.content, target.language, dedupe_findings(normalised))
+    enriched = verify_crossfile_findings(files, normalized, enriched)
+    summary = {"confirmed": 0, "sanitized": 0, "unconfirmed": 0, "unknown": 0, "not_verified": 0}
+    for finding in enriched:
+        verdict = finding.get("verification")
+        if verdict and verdict.get("status") in summary:
+            summary[verdict["status"]] += 1
+        else:
+            summary["not_verified"] += 1
+    return {"path": normalized, "language": target.language, "findings": enriched, "verification_summary": summary}
 
 
 @router.post("/repo-intel/gate")

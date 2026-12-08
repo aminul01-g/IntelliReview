@@ -7,6 +7,7 @@ separated from these reproducible findings.
 """
 
 from .architecture import ArchitectureFinding, analyze_architecture, severity_counts
+from .crossfile_taint import verify_crossfile, verify_crossfile_findings
 from .debt import DebtReport, FileMetrics, analyze_debt
 from .diff_intel import FileDiff, Hunk, ParsedDiff, analyze_diff, parse_unified_diff
 from .explorer import Symbol, explore_repository, extract_symbols, tokenize
@@ -46,4 +47,6 @@ __all__ = [
     "severity_counts",
     "suggest_tests",
     "tokenize",
+    "verify_crossfile",
+    "verify_crossfile_findings",
 ]

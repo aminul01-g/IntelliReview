@@ -21,27 +21,35 @@ All on the existing substrate (finding contract + repo graph), deterministic-fir
 
 ## Phases
 - [x] Phase 0 baseline + branch
-- [ ] Phase 1 discovery delta doc
-- [ ] Phase 2 market research refresh
-- [ ] Phase 3 idea catalog (≥30)
-- [ ] Phase 4 scoring & selection report
-- [ ] Phase 5 architecture doc
-- [ ] Phase 6 implementation (slices A–D below)
-- [ ] Phase 7 evaluation (GT fix + verification study)
-- [ ] Phase 8 UX (frontend sections + verification badge)
-- [ ] Phase 9 automated tests per slice
-- [ ] Phase 10 live user journeys A–G + in-loop fixes
-- [ ] Phase 11 deployment verification (local Docker)
-- [ ] Phase 12 docs + master report + ZIP
+- [x] Phase 1 discovery delta doc (`docs/innovation/INTELLIREVIEW_DISCOVERY_REPORT.md`)
+- [x] Phase 2 market research refresh (`INTELLIREVIEW_MARKET_RESEARCH.md`)
+- [x] Phase 3 idea catalog — 32 ideas (`INTELLIREVIEW_IDEA_CATALOG.md`)
+- [x] Phase 4 scoring & selection report (`INTELLIREVIEW_IDEA_SELECTION_REPORT.md`)
+- [x] Phase 5 architecture doc (`INTELLIREVIEW_INNOVATION_ARCHITECTURE.md`)
+- [x] Phase 6 implementation (slices A–D below)
+- [x] Phase 7 evaluation (GT fix + verification study, 11/11 agreement)
+- [x] Phase 8 UX (frontend sections + verification badge)
+- [x] Phase 9 automated tests per slice (139 total passing)
+- [x] Phase 10 live user journeys A–G + in-loop fixes (2 bugs fixed + re-verified)
+- [x] Phase 11 deployment verification (compose config OK; Docker daemon unavailable — build not verified, documented; `.env` dockerignore fix)
+- [x] Phase 12 docs + master report + ZIP
 
 ## Implementation slices
-- A. Verification engine (`backend/analyzer/detectors/verification.py`) + Issue schema + pipeline enrichment + standalone endpoint
-- B. Diff intelligence (`backend/repo_intel/diff_intel.py`) + `POST /repo-intel/diff-review`
-- C. Explorer (`backend/repo_intel/explorer.py`) + test suggestions (`backend/repo_intel/test_suggest.py`) + endpoints
-- D. CI gate (`backend/repo_intel/gate.py`) + `RepoSnapshot` model + snapshot endpoints (trend)
+- [x] A. Verification engine + pipeline enrichment + `/review/verify` (commit 684c586, 6d1099d)
+- [x] B. Diff intelligence + `/repo-intel/diff-review`
+- [x] C. Explorer + test suggestions + endpoints
+- [x] D. CI gate + `RepoSnapshot` trend endpoints
+- [x] Live fixes (commit d45542f): lagging-snapshot diff fallback; empty suggestions state; eval GT correction
+
+## Tests executed (final)
+- `pytest -q` → **139 passed** | `ruff check .` → clean | frontend build OK, lint 49 warnings (baseline, unchanged)
+- `evaluation/evaluate.py` → both tiers P=R=F1=1.0 (10-case corpus, corrected labels)
+- `evaluation/evaluate_verification.py` → agreement 1.000 (11 checks), FP-proxy share 0.143
 
 ## Bugs found
-- (eval) Ground-truth line labels off-by-one ×2 cases; stale evidence summary. Fix in Phase 7.
+- (eval) Ground-truth line labels off-by-one ×2 cases; stale evidence summary. **Fixed.**
+- (live L1) Diff review false-pass when snapshot lagged diff. **Fixed + regression test.**
+- (live L2) Empty test-suggestions code block with no explanation. **Fixed + re-verified live.**
 
 ## Next actions
-Slice A implementation + unit tests.
+None for this mission. Recommended follow-ups (in selection report): N28 cross-file taint, N19 historical-finding suppression, unparseable-diff `warn` wart, Docker image build verification wherever a daemon exists.

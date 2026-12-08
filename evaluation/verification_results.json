@@ -20,7 +20,7 @@
   "scanner_fired_checks": 7,
   "scanner_findings_without_flow_support": 1,
   "scanner_unsupported_share": 0.143,
-  "verifier_wall_time_ms_for_corpus": 282.12,
+  "verifier_wall_time_ms_for_corpus": 275.65,
   "details": [
     {
       "file": "verify_sqli_param.py",

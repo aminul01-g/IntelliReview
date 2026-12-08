@@ -44,3 +44,5 @@ docs/
 backend/tests/
 *.db
 *.sqlite3
+# Local secrets must never enter the image (COPY . . in Dockerfile)
+.env

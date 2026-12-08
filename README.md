@@ -23,7 +23,7 @@ license: mit
     <img src="https://img.shields.io/badge/Python-3.12-blue?logo=python" />
     <img src="https://img.shields.io/badge/FastAPI-0.111-009688?logo=fastapi" />
     <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react" />
-    <img src="https://img.shields.io/badge/Tests-103%20passed-brightgreen" />
+    <img src="https://img.shields.io/badge/Tests-139%20passed-brightgreen" />
     <img src="https://img.shields.io/badge/License-MIT-lightgrey" />
   </p>
 </div>
@@ -54,6 +54,11 @@ strongest evidence tier.
 |---|---|
 | **Snippet review** | Submit code (paste, editor, or file drop) → metrics + findings with severity, confidence, evidence line, CWE links and remediation guidance |
 | **Repository intelligence** | Whole-snapshot analysis: change impact (affected modules/tests, factorised 0–100 risk), architecture findings (cycles, god modules, orphans, unstable dependencies, forbidden layers), per-file technical debt with factor breakdown — fully deterministic, no LLM |
+| **Dataflow verification** | Verifiable security findings (CWE-89/78/95/79/502) are stamped `confirmed` / `sanitized` / `unconfirmed` / `unknown` by an intra-file source→sink check (Python AST taint-lite, JS line-lite), with the flow chain shown in the UI — pattern match vs actually-reachable sink, made visible |
+| **Diff review** | Paste a unified diff (optionally with the post-change snapshot): findings attributed to **added lines only**, verified, combined with blast radius into a deterministic `block`/`warn`/`pass` verdict |
+| **Knowledge explorer** | Lexical symbol/file search over the snapshot with transparent per-hit scoring, per-file symbol outlines, and import-graph neighbours for onboarding |
+| **Test suggestions** | AST-derived skeleton tests (pytest/Jest shape) for a chosen file — copy/download only, with explicit TODOs; never applied automatically |
+| **CI gate + debt trend** | Policy gate over the deterministic metrics (risk/cycles/debt/architecture/diff findings) returning pass/fail JSON for pipelines, plus owner-scoped snapshot history with debt/risk deltas |
 | **Security patterns** | Hardcoded secrets, SQL injection shapes, `eval`/dynamic code execution, weak crypto, unsafe deserialization, XXE — per-language patterns for Python, JavaScript/TypeScript, Java, C/C++ |
 | **AST tier (Python)** | `eval`/`exec`, `pickle`, `subprocess(shell=True)`, `mktemp`, `assert` — verified call shapes, not text matches |
 | **JS syntax tier** | JavaScript is parsed live (esprima); syntax errors are reported as findings. TypeScript/JSX are regex-only (documented limitation) |
@@ -168,14 +173,18 @@ docker compose -f docker-compose.prod.yml up --build
 | GET/DELETE | `/history`, `/history/{id}` | owner-scoped | — |
 | GET/POST/DELETE | `/profile/api-keys`, POST `/profile/change-password` | JWT/API key (10/min on change-password) | — |
 | POST | `/repo-intel/analyze` | JWT/API key | 20/min |
+| POST | `/review/verify` | JWT/API key | 20/min |
+| POST | `/repo-intel/diff-review`, `/repo-intel/explore`, `/repo-intel/test-suggestions`, `/repo-intel/gate` | JWT/API key | 20/min |
+| POST/GET/DELETE | `/repo-intel/snapshots`, `/repo-intel/snapshots/{id}` | owner-scoped | — |
 
 ## Testing & evaluation
 
 ```bash
-PYTHONPATH=. .venv/bin/pytest          # 103 backend tests
+PYTHONPATH=. .venv/bin/pytest          # 139 backend tests
 .venv/bin/ruff check .                 # lint
 cd frontend && npm run build && npm run lint
 .venv/bin/python evaluation/evaluate.py  # per-tier precision/recall on the labelled corpus
+.venv/bin/python evaluation/evaluate_verification.py  # verifier effectiveness study (11 cases)
 ```
 
 Evaluation results, corpus and limitations:
@@ -194,7 +203,7 @@ benchmark); the AI tier is unevaluated without a provider key.
 ## Known limitations
 
 - TypeScript/JSX, Java and C/C++ have no live AST tier (regex heuristics only).
-- No pull-request/webhook GitHub integration yet; no taint/dataflow confirmation — heuristic security findings are **pattern matches, not confirmed vulnerabilities**.
+- No pull-request/webhook GitHub integration yet; diff review is paste-based. Dataflow verification is **intra-file only** (Python AST taint-lite; JS line approximation) — a `confirmed` verdict means untrusted data demonstrably reaches the sink *within that file*, not that the sink is exploitable end-to-end; cross-file flows return `unknown`. An empty/unparseable diff reports `pass` with zero files changed (documented wart).
 - Frontend has no automated test suite (build + lint gates only); ~50 lint warnings of tracked `any`/unused-var debt.
 - Celery workers exist but no route enqueues analysis yet — LLM latency sits in the request path.
 
@@ -205,6 +214,8 @@ benchmark); the AI tier is unevaluated without a provider key.
 | [`docs/engineering/INITIAL_DISCOVERY_REPORT.md`](docs/engineering/INITIAL_DISCOVERY_REPORT.md) | Pre-change audit: baseline, P0–P3 findings |
 | [`docs/engineering/TARGET_ARCHITECTURE.md`](docs/engineering/TARGET_ARCHITECTURE.md) | Pipeline, finding contract, language matrix |
 | [`docs/engineering/EVALUATION.md`](docs/engineering/EVALUATION.md) | Corpus, method, measured per-tier results + limits |
+| [`docs/innovation/INTELLIREVIEW_EVALUATION_REPORT.md`](docs/innovation/INTELLIREVIEW_EVALUATION_REPORT.md) | Next-gen evaluation: corrected corpus + verifier effectiveness study |
+| [`INTELLIREVIEW_INNOVATION_MASTER_REPORT.md`](INTELLIREVIEW_INNOVATION_MASTER_REPORT.md) | Next-gen mission master report (all slices, live testing, limits) |
 | [`docs/research/INTELLIREVIEW_TECHNICAL_RESEARCH.md`](docs/research/INTELLIREVIEW_TECHNICAL_RESEARCH.md) | Competitor/technique research |
 | [`docs/architecture.md`](docs/architecture.md) / [`docs/security.md`](docs/security.md) | System + security model as built |
 

@@ -8,6 +8,10 @@ entrypoint = "backend.api.main:app"
 # Keep the selection broad; only silence the rule below.
 target-version = "py311"
 
+# Evaluation cases are deliberately vulnerable/broken code (incl. a syntax
+# error case that must not parse); excluding them from lint collection.
+extend-exclude = ["evaluation/cases"]
+
 [tool.ruff.lint]
 ignore = [
     # B008 flags function calls in argument defaults. FastAPI's Depends()

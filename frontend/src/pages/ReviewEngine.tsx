@@ -67,14 +67,17 @@ const ReviewEngine: React.FC = () => {
             setIssues(item.issues || []);
             setLanguage(item.language);
             setFilePath(item.file_path);
-            
-            // Get original code from backend
-            // In history endpoint original code might be missing, so we'll run a quick re-run or read from list
-            const fullHistoryRes = await api.get('/history');
-            const match = fullHistoryRes.data.find((x: any) => x.analysis_id === item.analysis_id);
-            // Re-fetch original code snippet or use fallback placeholder
-            if (match && match.issues) {
-              setIssues(match.issues);
+            // The history endpoint returns the scanned code + metrics, so
+            // findings render against the code they were produced from —
+            // not the placeholder sample snippet.
+            if (item.original_code) {
+              setCode(item.original_code);
+            }
+            if (item.metrics) {
+              setAnalysisMetrics(item.metrics);
+            }
+            if (item.project_id) {
+              setSelectedProjectId(item.project_id);
             }
           }
         } catch (err) {
@@ -295,14 +298,14 @@ const ReviewEngine: React.FC = () => {
                   ))}
                 </select>
               </div>
-              <span className="text-slate-300 dark:text-slate-750">|</span>
+              <span className="text-slate-300 dark:text-slate-700">|</span>
               <div className="flex items-center gap-1.5">
                 <FileCode2 size={13} className="text-slate-400" />
                 <input
                   type="text"
                   value={filePath}
                   onChange={(e) => setFilePath(e.target.value)}
-                  className="bg-transparent text-slate-700 dark:text-slate-350 outline-none w-28 font-mono"
+                  className="bg-transparent text-slate-700 dark:text-slate-300 outline-none w-28 font-mono"
                   placeholder="filename.py"
                 />
               </div>
@@ -349,9 +352,9 @@ const ReviewEngine: React.FC = () => {
 
           <div className="flex-1 overflow-y-auto space-y-3.5 pr-1 pb-4">
             {issues.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full p-8 border border-dashed border-slate-200 dark:border-slate-850 rounded-2xl bg-white/40 dark:bg-slate-900/10 text-center">
+              <div className="flex flex-col items-center justify-center h-full p-8 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-white/40 dark:bg-slate-900/10 text-center">
                 <Code2 className="text-slate-300 dark:text-slate-700 mb-3" size={36} />
-                <h4 className="text-sm font-bold text-slate-700 dark:text-slate-350">Sandbox Ready</h4>
+                <h4 className="text-sm font-bold text-slate-700 dark:text-slate-300">Sandbox Ready</h4>
                 <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto leading-relaxed">
                   Write or paste code in the Monaco Editor, and click "Trigger Quality Gate" to run AST static scans & parallel LLM agents.
                 </p>

@@ -138,7 +138,7 @@ const Profile: React.FC = () => {
               <h3 className="text-base font-bold">CLI Credentials Tokens</h3>
             </div>
             
-            <p className="text-xs text-slate-450 dark:text-slate-400 leading-relaxed font-semibold">
+            <p className="text-xs text-slate-400 dark:text-slate-400 leading-relaxed font-semibold">
               Generate secure authorization API tokens to securely execute quality gate analysis directly from your Git hooks, local machines, or CI/CD runner pipelines.
             </p>
 
@@ -149,7 +149,7 @@ const Profile: React.FC = () => {
                 </span>
                 
                 <div className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-purple-200/30">
-                  <span className="font-mono text-xs text-slate-850 dark:text-purple-300 break-all select-all">{newlyCreatedKey}</span>
+                  <span className="font-mono text-xs text-slate-800 dark:text-purple-300 break-all select-all">{newlyCreatedKey}</span>
                   <button
                     onClick={() => handleCopy(newlyCreatedKey)}
                     className="p-1.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-700 transition-colors shrink-0"
@@ -173,7 +173,7 @@ const Profile: React.FC = () => {
                 value={newKeyName}
                 onChange={(e) => setNewKeyName(e.target.value)}
                 placeholder="e.g. Local Development pre-commit"
-                className="flex-1 px-3 py-2 rounded-xl border border-slate-250 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 text-xs font-semibold outline-none focus:border-primary"
+                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 text-xs font-semibold outline-none focus:border-primary"
               />
               <button
                 type="submit"
@@ -184,7 +184,7 @@ const Profile: React.FC = () => {
               </button>
             </form>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-850/60 pt-2">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800/60 pt-2">
               {isLoadingKeys ? (
                 <div className="py-4 text-center text-xs text-slate-400">Loading keys...</div>
               ) : apiKeys.length === 0 ? (
@@ -219,11 +219,11 @@ const Profile: React.FC = () => {
               <h3 className="text-base font-bold">Git pre-commit Hook Integration</h3>
             </div>
             
-            <p className="text-xs text-slate-450 dark:text-slate-400 leading-relaxed font-semibold">
+            <p className="text-xs text-slate-400 dark:text-slate-400 leading-relaxed font-semibold">
               Force quality compliance checks locally before code leaves your computer by editing your repository precommit hooks.
             </p>
 
-            <div className="bg-slate-950 p-4 rounded-xl border border-slate-900 font-mono text-[11px] text-slate-350 space-y-1.5 overflow-x-auto">
+            <div className="bg-slate-950 p-4 rounded-xl border border-slate-900 font-mono text-[11px] text-slate-300 space-y-1.5 overflow-x-auto">
               <p className="text-slate-500">{"# Paste this into your repository .git/hooks/pre-commit file"}</p>
               <p>{"#!/bin/sh"}</p>
               <p className="text-purple-400">{"export INTELLIREVIEW_API_KEY=\"your_generated_api_token_here\""}</p>
@@ -265,7 +265,7 @@ const Profile: React.FC = () => {
                   value={oldPassword}
                   onChange={(e) => setOldPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-250 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 text-xs font-semibold outline-none focus:border-primary"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 text-xs font-semibold outline-none focus:border-primary"
                 />
               </div>
 
@@ -277,7 +277,7 @@ const Profile: React.FC = () => {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-250 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 text-xs font-semibold outline-none focus:border-primary"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 text-xs font-semibold outline-none focus:border-primary"
                 />
               </div>
 
@@ -289,7 +289,7 @@ const Profile: React.FC = () => {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-250 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 text-xs font-semibold outline-none focus:border-primary"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 text-xs font-semibold outline-none focus:border-primary"
                 />
               </div>
 

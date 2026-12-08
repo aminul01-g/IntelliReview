@@ -88,25 +88,24 @@ const Dashboard: React.FC = () => {
     );
   }
 
-  // Calculate generic health score
-  // health = 100 - tech_debt_ratio * 10, clamped between 0 and 100
+  // Health score derived from the backend tech-debt ratio.
+  // health = 100 - tech_debt_ratio * 20, clamped between 0 and 100
   const tdr = metrics?.tech_debt_ratio || 0;
   const healthScore = Math.max(0, Math.min(100, Math.round(100 - tdr * 20)));
 
-  // Generate chart data based on actual metrics history (or fallback trend if minimal scans)
-  const chartData = history.length >= 2 
-    ? [...history].reverse().map((item, idx) => ({
+  // Chart data comes only from real scan history. With fewer than two
+  // scans there is no trend to show — render an honest empty state
+  // instead of invented \"Scan 1..5\" values.
+  const chartData = history.length >= 2
+    ? [...history].reverse().map((item) => ({
         name: new Date(item.date).toLocaleDateString([], { month: 'short', day: 'numeric' }),
         HealthScore: Math.max(20, Math.min(100, Math.round(100 - (item.issues_count / Math.max(item.lines, 1)) * 300))),
         DebtRatio: Number(((item.issues_count * 2) / Math.max(item.lines, 1)).toFixed(2))
       }))
-    : [
-        { name: 'Scan 1', HealthScore: 78, DebtRatio: 1.2 },
-        { name: 'Scan 2', HealthScore: 82, DebtRatio: 0.9 },
-        { name: 'Scan 3', HealthScore: 80, DebtRatio: 1.0 },
-        { name: 'Scan 4', HealthScore: 91, DebtRatio: 0.4 },
-        { name: 'Scan 5', HealthScore: healthScore, DebtRatio: tdr },
-      ];
+    : [];
+  const healthDelta = chartData.length >= 2
+    ? chartData[chartData.length - 1].HealthScore - chartData[0].HealthScore
+    : null;
 
   const criticalIssues = metrics?.severity_spread.critical || 0;
   const highIssues = metrics?.severity_spread.high || 0;
@@ -147,17 +146,19 @@ const Dashboard: React.FC = () => {
         {/* Health Score Card */}
         <div className="glass p-5 rounded-2xl border border-slate-200/50 dark:border-slate-800/40 relative overflow-hidden group">
           <div className="flex justify-between items-start">
-            <span className="text-sm font-semibold text-slate-450 dark:text-slate-400">Health Score</span>
+            <span className="text-sm font-semibold text-slate-400 dark:text-slate-400">Health Score</span>
             <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
               <Activity size={18} />
             </div>
           </div>
           <div className="mt-4 flex items-baseline gap-2">
             <span className="text-4xl font-extrabold tracking-tight">{healthScore}%</span>
-            <span className="text-xs font-semibold text-emerald-500 flex items-center gap-0.5">
-              <TrendingUp size={12} />
-              +2.4%
-            </span>
+            {healthDelta != null && (
+              <span className={`text-xs font-semibold flex items-center gap-0.5 ${healthDelta >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                <TrendingUp size={12} />
+                {healthDelta >= 0 ? '+' : ''}{healthDelta} pts vs first scan
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-400 mt-2 font-medium">Weighted repository stability score</p>
         </div>
@@ -165,16 +166,15 @@ const Dashboard: React.FC = () => {
         {/* Debt Ratio Card */}
         <div className="glass p-5 rounded-2xl border border-slate-200/50 dark:border-slate-800/40 relative overflow-hidden group">
           <div className="flex justify-between items-start">
-            <span className="text-sm font-semibold text-slate-450 dark:text-slate-400">Technical Debt Ratio</span>
+            <span className="text-sm font-semibold text-slate-400 dark:text-slate-400">Technical Debt Ratio</span>
             <div className="p-2 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400">
               <TrendingDown size={18} />
             </div>
           </div>
           <div className="mt-4 flex items-baseline gap-2">
             <span className="text-4xl font-extrabold tracking-tight">{tdr}</span>
-            <span className="text-xs font-semibold text-emerald-500 flex items-center gap-0.5">
-              <TrendingDown size={12} />
-              -12.8%
+            <span className="text-xs font-medium text-slate-400">
+              {metrics?.remediation_hours != null ? `${metrics.remediation_hours}h estimated remediation` : ''}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-2 font-medium">Remediation weight per line of code</p>
@@ -183,7 +183,7 @@ const Dashboard: React.FC = () => {
         {/* Total Issues Card */}
         <div className="glass p-5 rounded-2xl border border-slate-200/50 dark:border-slate-800/40 relative overflow-hidden group">
           <div className="flex justify-between items-start">
-            <span className="text-sm font-semibold text-slate-450 dark:text-slate-400">Total Open Issues</span>
+            <span className="text-sm font-semibold text-slate-400 dark:text-slate-400">Total Open Issues</span>
             <div className="p-2 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-450">
               <AlertTriangle size={18} />
             </div>
@@ -200,7 +200,7 @@ const Dashboard: React.FC = () => {
         {/* Total Lines Scanned Card */}
         <div className="glass p-5 rounded-2xl border border-slate-200/50 dark:border-slate-800/40 relative overflow-hidden group">
           <div className="flex justify-between items-start">
-            <span className="text-sm font-semibold text-slate-450 dark:text-slate-400">Lines Scanned</span>
+            <span className="text-sm font-semibold text-slate-400 dark:text-slate-400">Lines Scanned</span>
             <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
               <Code2 size={18} />
             </div>
@@ -223,6 +223,11 @@ const Dashboard: React.FC = () => {
             </div>
           </div>
           <div className="h-64 w-full">
+            {chartData.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-sm text-slate-400">
+                No trend yet — run at least two analyses to see health progression.
+              </div>
+            ) : (
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
@@ -246,6 +251,7 @@ const Dashboard: React.FC = () => {
                 <Area type="monotone" dataKey="HealthScore" stroke="#8b5cf6" strokeWidth={2} fillOpacity={1} fill="url(#colorHealth)" name="Health Score" />
               </AreaChart>
             </ResponsiveContainer>
+            )}
           </div>
         </div>
 
@@ -300,9 +306,9 @@ const Dashboard: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between text-xs text-slate-450 dark:text-slate-400 font-semibold">
+          <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between text-xs text-slate-400 dark:text-slate-400 font-semibold">
             <span>Remediation Effort</span>
-            <span className="text-slate-850 dark:text-white font-extrabold flex items-center gap-1">
+            <span className="text-slate-800 dark:text-white font-extrabold flex items-center gap-1">
               <Clock size={12} />
               {metrics?.remediation_hours || 0} Hours
             </span>
@@ -328,7 +334,7 @@ const Dashboard: React.FC = () => {
 
         {history.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-8 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-            <FileCode2 className="text-slate-350 dark:text-slate-600 mb-3" size={32} />
+            <FileCode2 className="text-slate-300 dark:text-slate-600 mb-3" size={32} />
             <p className="text-sm font-medium text-slate-500 dark:text-slate-400">No scans found</p>
             <p className="text-xs text-slate-400 mt-0.5">Upload a code snippet to run static & AI compliance audits.</p>
           </div>
@@ -341,7 +347,7 @@ const Dashboard: React.FC = () => {
                 onClick={() => navigate('/review', { state: { initialAnalysisId: item.analysis_id } })}
               >
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-650 dark:text-slate-300">
+                  <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                     <FileCode2 size={18} />
                   </div>
                   <div>
@@ -360,7 +366,7 @@ const Dashboard: React.FC = () => {
 
                 <div className="flex items-center gap-6">
                   <div className="text-right">
-                    <p className="text-sm font-bold text-slate-700 dark:text-slate-350">
+                    <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
                       {item.issues_count} issues
                     </p>
                     <p className="text-[10px] text-slate-400 font-semibold">

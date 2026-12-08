@@ -167,7 +167,7 @@ const Projects: React.FC = () => {
             <h3 className="text-lg font-bold">New Project Setup</h3>
             <button
               onClick={() => setIsCreating(false)}
-              className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-650"
+              className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600"
             >
               <X size={18} />
             </button>
@@ -242,7 +242,7 @@ const Projects: React.FC = () => {
       {projects.length === 0 ? (
         <div className="flex flex-col items-center justify-center p-12 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-white/40 dark:bg-slate-900/20">
           <FolderGit2 className="text-slate-300 dark:text-slate-600 mb-3 animate-pulse" size={44} />
-          <h3 className="text-base font-bold text-slate-700 dark:text-slate-350">No projects registered</h3>
+          <h3 className="text-base font-bold text-slate-700 dark:text-slate-300">No projects registered</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm text-center">
             Create your first project to orchestrate repository pipelines, run recursive static analyzes, and define tailored severity levels.
           </p>
@@ -272,19 +272,19 @@ const Projects: React.FC = () => {
                             type="text"
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
-                            className="px-2.5 py-1 rounded bg-white dark:bg-slate-900 border border-slate-350 dark:border-slate-800 font-bold text-sm outline-none focus:border-primary"
+                            className="px-2.5 py-1 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 font-bold text-sm outline-none focus:border-primary"
                           />
                           <input
                             type="url"
                             value={editRepoUrl}
                             onChange={(e) => setEditRepoUrl(e.target.value)}
                             placeholder="Git URL"
-                            className="px-2.5 py-1 rounded bg-white dark:bg-slate-900 border border-slate-350 dark:border-slate-800 text-xs font-mono outline-none focus:border-primary"
+                            className="px-2.5 py-1 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-xs font-mono outline-none focus:border-primary"
                           />
                         </div>
                       ) : (
                         <div className="flex items-center gap-2.5">
-                          <h3 className="text-lg font-bold text-slate-850 dark:text-slate-100">{project.name}</h3>
+                          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">{project.name}</h3>
                           {project.repository_url && (
                             <a 
                               href={project.repository_url} 
@@ -302,7 +302,7 @@ const Projects: React.FC = () => {
                         <textarea
                           value={editDescription}
                           onChange={(e) => setEditDescription(e.target.value)}
-                          className="w-full px-2.5 py-1 rounded bg-white dark:bg-slate-900 border border-slate-350 dark:border-slate-800 text-xs outline-none focus:border-primary h-12"
+                          className="w-full px-2.5 py-1 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-xs outline-none focus:border-primary h-12"
                         />
                       ) : (
                         <p className="text-sm text-slate-500 dark:text-slate-400 max-w-2xl">{project.description || 'No description provided.'}</p>
@@ -325,7 +325,7 @@ const Projects: React.FC = () => {
                         </button>
                         <button
                           onClick={() => setEditingProjectId(null)}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-500/10 hover:bg-slate-500/20 text-slate-650 dark:text-slate-400 text-xs font-bold transition-all"
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-500/10 hover:bg-slate-500/20 text-slate-600 dark:text-slate-400 text-xs font-bold transition-all"
                         >
                           <X size={14} />
                           Cancel
@@ -335,7 +335,7 @@ const Projects: React.FC = () => {
                       <>
                         <button
                           onClick={() => setExpandedProjectId(isExpanded ? null : project.id)}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900 text-xs font-bold transition-all text-slate-650 dark:text-slate-400"
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900 text-xs font-bold transition-all text-slate-600 dark:text-slate-400"
                         >
                           <Sliders size={14} />
                           Rule Plan
@@ -343,7 +343,7 @@ const Projects: React.FC = () => {
                         </button>
                         <button
                           onClick={() => handleStartEdit(project)}
-                          className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-650 transition-all"
+                          className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-all"
                           title="Edit Project"
                         >
                           <Edit3 size={15} />

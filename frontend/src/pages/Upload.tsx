@@ -236,7 +236,7 @@ const Upload: React.FC = () => {
             <h3 className="text-base font-bold">Analysis Profile</h3>
             
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-550 dark:text-slate-400 flex items-center gap-1">
+              <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
                 <FolderGit2 size={13} />
                 Project Association
               </label>
@@ -255,12 +255,12 @@ const Upload: React.FC = () => {
 
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800/50 space-y-3">
               <div className="flex justify-between items-center text-xs font-semibold">
-                <span className="text-slate-450 dark:text-slate-400">Queue Count</span>
+                <span className="text-slate-400 dark:text-slate-400">Queue Count</span>
                 <span className="text-slate-800 dark:text-white">{queue.length} Files</span>
               </div>
               <div className="flex justify-between items-center text-xs font-semibold">
-                <span className="text-slate-450 dark:text-slate-400">Scanning State</span>
-                <span className={`capitalize ${isScanning ? 'text-primary font-bold animate-pulse' : 'text-slate-650 dark:text-slate-350'}`}>
+                <span className="text-slate-400 dark:text-slate-400">Scanning State</span>
+                <span className={`capitalize ${isScanning ? 'text-primary font-bold animate-pulse' : 'text-slate-600 dark:text-slate-300'}`}>
                   {isScanning ? 'Running...' : 'Idle'}
                 </span>
               </div>
@@ -311,7 +311,7 @@ const Upload: React.FC = () => {
             onDragOver={handleDragOver}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
-            className="border-2 border-dashed border-slate-250 dark:border-slate-800/80 hover:border-primary/60 dark:hover:border-primary/60 rounded-2xl p-10 flex flex-col items-center justify-center gap-3 cursor-pointer bg-white/30 dark:bg-slate-900/10 hover:bg-slate-50/50 dark:hover:bg-slate-900/20 transition-all group"
+            className="border-2 border-dashed border-slate-200 dark:border-slate-800/80 hover:border-primary/60 dark:hover:border-primary/60 rounded-2xl p-10 flex flex-col items-center justify-center gap-3 cursor-pointer bg-white/30 dark:bg-slate-900/10 hover:bg-slate-50/50 dark:hover:bg-slate-900/20 transition-all group"
           >
             <input
               type="file"
@@ -348,7 +348,7 @@ const Upload: React.FC = () => {
                 {queue.map((file) => (
                   <div 
                     key={file.id} 
-                    className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200/60 dark:border-slate-850 bg-white dark:bg-slate-900/60 group hover:border-slate-300 dark:hover:border-slate-800 transition-all"
+                    className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200/60 dark:border-slate-800 bg-white dark:bg-slate-900/60 group hover:border-slate-300 dark:hover:border-slate-800 transition-all"
                   >
                     <div className="flex items-center gap-3 overflow-hidden">
                       <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500">
@@ -368,7 +368,7 @@ const Upload: React.FC = () => {
                       {file.status === 'success' && file.issuesCount !== undefined && (
                         <button
                           onClick={() => navigate('/review', { state: { initialAnalysisId: file.analysisId } })}
-                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[10px] font-bold text-slate-650 dark:text-slate-200 transition-colors"
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-200 transition-colors"
                         >
                           {file.issuesCount} Issues
                         </button>

@@ -53,6 +53,7 @@ const ResearchDashboard: React.FC = () => {
   const [isSolving, setIsSolving] = useState(false);
   const [solutionHypothesis, setSolutionHypothesis] = useState<string | null>(null);
   const [solutionSteps, setSolutionSteps] = useState<string[]>([]);
+  const [solutionConfidence, setSolutionConfidence] = useState<number | null>(null);
   
   const [isLoading, setIsLoading] = useState(true);
 
@@ -81,6 +82,7 @@ const ResearchDashboard: React.FC = () => {
     setIsSolving(true);
     setSolutionHypothesis(null);
     setSolutionSteps([]);
+    setSolutionConfidence(null);
     try {
       const response = await api.post('/research/hypothesize-fix', {
         problem_statement: problemStatement,
@@ -88,6 +90,7 @@ const ResearchDashboard: React.FC = () => {
       });
       setSolutionHypothesis(response.data.hypothesis);
       setSolutionSteps(response.data.suggested_steps || []);
+      setSolutionConfidence(typeof response.data.confidence === 'number' ? response.data.confidence : null);
     } catch (err) {
       alert('Hypothesis generation failed.');
     } finally {
@@ -106,10 +109,13 @@ const ResearchDashboard: React.FC = () => {
     );
   }
 
-  // Find the closest step on the threshold sweep for visual metrics
-  const activeSweep = sweepData.reduce((prev, curr) => 
-    Math.abs(curr.threshold - sliderThreshold) < Math.abs(prev.threshold - sliderThreshold) ? curr : prev
-  , sweepData[0] || { threshold: 0.5, precision: 0.72, recall: 0.65, f1: 0.68 });
+  // Find the closest step on the threshold sweep for visual metrics.
+  // No fabricated fallback point when the sweep is empty.
+  const activeSweep = sweepData.length
+    ? sweepData.reduce((prev, curr) =>
+        Math.abs(curr.threshold - sliderThreshold) < Math.abs(prev.threshold - sliderThreshold) ? curr : prev
+      , sweepData[0])
+    : null;
 
   return (
     <div className="space-y-6">
@@ -130,11 +136,11 @@ const ResearchDashboard: React.FC = () => {
           <div className="flex justify-between items-center">
             <div>
               <h3 className="text-lg font-bold">Confidence Gate Threshold Sweep</h3>
-              <p className="text-xs text-slate-400">Tune the sliding gate to optimize Precision (fewer false warnings) vs Recall (catch more bugs)</p>
+              <p className="text-xs text-slate-400">Tune the sliding gate to optimize Precision (fewer false warnings) vs Recall (catch more bugs). Exploration only — the slider is not saved and does not change live analysis.</p>
             </div>
             
             <div className="text-right">
-              <span className="text-xs font-semibold text-slate-450 dark:text-slate-400">Active Gate</span>
+              <span className="text-xs font-semibold text-slate-400 dark:text-slate-400">Active Gate</span>
               <p className="text-lg font-extrabold text-primary">T = {sliderThreshold.toFixed(1)}</p>
             </div>
           </div>
@@ -165,7 +171,7 @@ const ResearchDashboard: React.FC = () => {
           {/* Precision Recall Tuner Slider */}
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800/50 flex flex-col md:flex-row items-center gap-6 justify-between">
             <div className="flex-1 w-full space-y-1.5">
-              <div className="flex justify-between text-xs font-bold text-slate-450 dark:text-slate-400">
+              <div className="flex justify-between text-xs font-bold text-slate-400 dark:text-slate-400">
                 <span>Maximum Sensitivity (Low Gate)</span>
                 <span>Maximum Accuracy (High Gate)</span>
               </div>
@@ -180,20 +186,20 @@ const ResearchDashboard: React.FC = () => {
               />
             </div>
 
-            <div className="flex gap-4 items-center bg-slate-100/50 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200/50 dark:border-slate-850 shrink-0">
+            <div className="flex gap-4 items-center bg-slate-100/50 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200/50 dark:border-slate-800 shrink-0">
               <div className="text-center px-1">
                 <span className="text-[10px] font-bold text-slate-400">Precision</span>
-                <p className="text-sm font-extrabold text-blue-500">{Math.round(activeSweep.precision * 100)}%</p>
+                <p className="text-sm font-extrabold text-blue-500">{activeSweep ? `${Math.round(activeSweep.precision * 100)}%` : '—'}</p>
               </div>
-              <span className="text-slate-350 dark:text-slate-800 font-bold">|</span>
+              <span className="text-slate-300 dark:text-slate-800 font-bold">|</span>
               <div className="text-center px-1">
                 <span className="text-[10px] font-bold text-slate-400">Recall</span>
-                <p className="text-sm font-extrabold text-rose-500">{Math.round(activeSweep.recall * 100)}%</p>
+                <p className="text-sm font-extrabold text-rose-500">{activeSweep ? `${Math.round(activeSweep.recall * 100)}%` : '—'}</p>
               </div>
-              <span className="text-slate-350 dark:text-slate-800 font-bold">|</span>
+              <span className="text-slate-300 dark:text-slate-800 font-bold">|</span>
               <div className="text-center px-1">
                 <span className="text-[10px] font-bold text-slate-400">F1 Score</span>
-                <p className="text-sm font-extrabold text-emerald-500">{Math.round(activeSweep.f1 * 100)}%</p>
+                <p className="text-sm font-extrabold text-emerald-500">{activeSweep ? `${Math.round(activeSweep.f1 * 100)}%` : '—'}</p>
               </div>
             </div>
           </div>
@@ -207,37 +213,36 @@ const ResearchDashboard: React.FC = () => {
               <h3 className="text-sm font-extrabold">Active Pattern Learner</h3>
             </div>
             
-            <p className="text-xs text-slate-450 dark:text-slate-400 leading-relaxed font-semibold">
+            <p className="text-xs text-slate-400 dark:text-slate-400 leading-relaxed font-semibold">
               The neural pattern learner inspects developer ignore rates and calibrates rule weights.
             </p>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-900 text-xs text-slate-600 dark:text-slate-350 leading-relaxed">
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-900 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               {deducedData?.summary || "Analyzing historical telemetry feedback to deduce automatic rule demotions..."}
             </div>
 
             <div className="space-y-2">
-              <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Learned Rule Weights</span>
-              
-              <div className="space-y-1.5 text-xs font-semibold">
-                <div className="flex justify-between">
-                  <span>Complexity Threshold</span>
-                  <span className="text-emerald-500 font-extrabold">98% confidence</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Dynamic Dynamic Eval (eval)</span>
-                  <span className="text-emerald-500 font-extrabold">95% confidence</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Hardcoded API credentials</span>
-                  <span className="text-primary font-extrabold">85% confidence</span>
-                </div>
+              <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Your Rule Acceptance (from your feedback)</span>
+
+              <div className="space-y-1.5 text-xs font-semibold max-h-44 overflow-y-auto pr-1">
+                {(deducedData?.statistics || []).length === 0 ? (
+                  <p className="text-slate-400 font-medium">No feedback recorded yet — accept or reject findings to calibrate your rules.</p>
+                ) : (
+                  (deducedData.statistics as any[]).slice(0, 12).map((s: any) => (
+                    <div key={s.rule_id} className="flex justify-between gap-2">
+                      <span className="font-mono truncate">{s.rule_id}</span>
+                      <span className="text-slate-500 shrink-0">
+                        {Math.round((s.acceptance_rate ?? 0) * 100)}% accepted ({s.total_reviews}) · {s.status}
+                      </span>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800/60 text-xs text-slate-400 font-semibold flex items-center gap-1">
-            <Compass size={12} className="animate-spin text-slate-500" />
-            Model matches accepting rate of 98.4%
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800/60 text-xs text-slate-400 font-semibold">
+            Statistics are computed from your own feedback only.
           </div>
         </div>
       </div>
@@ -255,7 +260,7 @@ const ResearchDashboard: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-100 dark:border-slate-850 text-xs font-bold text-slate-450 dark:text-slate-400">
+              <tr className="border-b border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-400 dark:text-slate-400">
                 <th className="pb-3 pl-2">File Path</th>
                 <th className="pb-3 text-center">Security Violations</th>
                 <th className="pb-3 text-center">Performance Violations</th>
@@ -263,14 +268,14 @@ const ResearchDashboard: React.FC = () => {
                 <th className="pb-3 text-right pr-2">Overall Debt Index</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-850 text-xs font-semibold">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs font-semibold">
               {heatmap.map((item, index) => (
                 <tr key={index} className="hover:bg-slate-50/40 dark:hover:bg-slate-900/10">
-                  <td className="py-3 pl-2 font-mono text-slate-700 dark:text-slate-350">{item.file_path}</td>
+                  <td className="py-3 pl-2 font-mono text-slate-700 dark:text-slate-300">{item.file_path}</td>
                   <td className="py-3 text-center text-red-500">{item.security}</td>
                   <td className="py-3 text-center text-orange-500">{item.performance}</td>
                   <td className="py-3 text-center text-blue-500">{item.style}</td>
-                  <td className="py-3 text-right pr-2 font-bold text-slate-850 dark:text-white">
+                  <td className="py-3 text-right pr-2 font-bold text-slate-800 dark:text-white">
                     <span className={`px-2 py-0.5 rounded ${
                       item.debt_score > 50 
                         ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20' 
@@ -336,13 +341,13 @@ const ResearchDashboard: React.FC = () => {
               
               {solutionHypothesis ? (
                 <div className="mt-4 space-y-4">
-                  <p className="text-xs text-slate-700 dark:text-slate-350 leading-relaxed font-mono whitespace-pre-wrap">
+                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-mono whitespace-pre-wrap">
                     {solutionHypothesis}
                   </p>
                   
                   {solutionSteps.length > 0 && (
                     <div className="space-y-2">
-                      <span className="text-[10px] font-extrabold text-slate-450 uppercase">Suggested Architectural Steps</span>
+                      <span className="text-[10px] font-extrabold text-slate-400 uppercase">Suggested Architectural Steps</span>
                       <ul className="space-y-1">
                         {solutionSteps.map((step, idx) => (
                           <li key={idx} className="text-xs font-semibold text-slate-600 dark:text-slate-400 flex items-start gap-1.5">
@@ -365,7 +370,9 @@ const ResearchDashboard: React.FC = () => {
 
             {solutionHypothesis && (
               <p className="text-[10px] font-semibold text-slate-500 pt-4 border-t border-slate-200 dark:border-slate-900 mt-4">
-                Hypothesis Confidence Index: 85% computed by AI Multi-Agents.
+                {solutionConfidence != null && solutionConfidence > 0
+                  ? `Backend-reported confidence: ${Math.round(solutionConfidence * 100)}% (unverified model output).`
+                  : 'Demo mode: no LLM key configured — the text above is canned example output, not a generated hypothesis.'}
               </p>
             )}
           </div>

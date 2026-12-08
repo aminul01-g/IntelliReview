@@ -150,22 +150,27 @@ def normalize_finding(finding: Any) -> dict[str, Any] | None:
     }
 
 
-def dedupe_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Drop AI duplicates of non-AI findings at the same rule+line.
+_SOURCE_RANK = {"deterministic": 0, "heuristic": 1, "ai": 2, "demo": 3}
 
-    Deterministic/heuristic findings are inserted before AI findings, so
-    keeping the first occurrence prefers verified evidence and prevents
-    double-counting (e.g. scanner CWE-89 and model CWE-89 on one line).
+
+def dedupe_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One finding per (rule, line): the best evidence tier wins.
+
+    Deterministic (AST-verified) beats heuristic (pattern) beats AI
+    (model-asserted). Prevents double-counting the same issue reported
+    by two engines (e.g. scanner CWE-89 and model CWE-89 on one line).
     """
-    seen: set[tuple[int, str]] = set()
-    kept: list[dict[str, Any]] = []
+    best: dict[tuple[int, str], dict[str, Any]] = {}
+    order: list[tuple[int, str]] = []
     for finding in findings:
         key = (int(finding.get("line") or 0), str(finding.get("type") or "").upper())
-        if key in seen and finding.get("source") == "ai":
-            continue
-        seen.add(key)
-        kept.append(finding)
-    return kept
+        rank = _SOURCE_RANK.get(str(finding.get("source") or "heuristic"), 1)
+        if key not in best:
+            best[key] = finding
+            order.append(key)
+        elif rank < _SOURCE_RANK.get(str(best[key].get("source") or "heuristic"), 1):
+            best[key] = finding
+    return [best[key] for key in order]
 
 
 # =============================================================================

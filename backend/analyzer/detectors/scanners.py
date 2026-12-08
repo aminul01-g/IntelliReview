@@ -136,9 +136,9 @@ _PYTHON_PATTERNS: list[tuple[str, str, str, str, str]] = [
     (
         "CWE-502",
         "high",
-        r"\b(pickle\.loads?|yaml\.load)\s*\(",
-        "Deserialization of untrusted data (pickle/yaml.load).",
-        "Avoid pickle for untrusted input; use JSON or signed data. Use yaml.safe_load."
+        r"\byaml\.load\s*\(",
+        "Deserialization of untrusted data (yaml.load without SafeLoader).",
+        "Use yaml.safe_load for untrusted input."
     ),
 ]
 

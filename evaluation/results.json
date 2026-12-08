@@ -1,0 +1,121 @@
+{
+  "method": "SecurityScanner over labelled corpus; exact (type,line,source) match; AI excluded (no provider key; demo output unscored)",
+  "corpus_cases": 10,
+  "per_tier": {
+    "deterministic": {
+      "tp": 3,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "heuristic": {
+      "tp": 7,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    }
+  },
+  "cases": [
+    {
+      "file": "sql_injection.py",
+      "language": "python",
+      "details": [
+        {
+          "finding": "CWE-89@5",
+          "result": "TP"
+        }
+      ]
+    },
+    {
+      "file": "eval_pickle.py",
+      "language": "python",
+      "details": [
+        {
+          "finding": "CWE-502@4",
+          "result": "TP"
+        },
+        {
+          "finding": "CWE-95@5",
+          "result": "TP"
+        }
+      ]
+    },
+    {
+      "file": "hardcoded_secret.py",
+      "language": "python",
+      "details": [
+        {
+          "finding": "CWE-798@3",
+          "result": "TP"
+        },
+        {
+          "finding": "CWE-798@4",
+          "result": "TP"
+        }
+      ]
+    },
+    {
+      "file": "clean_parameterized.py",
+      "language": "python",
+      "details": []
+    },
+    {
+      "file": "syntax_error.py",
+      "language": "python",
+      "details": [
+        {
+          "finding": "syntax_error@1",
+          "result": "TP"
+        }
+      ]
+    },
+    {
+      "file": "eval_innerhtml.js",
+      "language": "javascript",
+      "details": [
+        {
+          "finding": "CWE-95@2",
+          "result": "TP"
+        },
+        {
+          "finding": "CWE-79@3",
+          "result": "TP"
+        }
+      ]
+    },
+    {
+      "file": "clean_dom.js",
+      "language": "javascript",
+      "details": []
+    },
+    {
+      "file": "Exec.java",
+      "language": "java",
+      "details": [
+        {
+          "finding": "CWE-78@3",
+          "result": "TP"
+        }
+      ]
+    },
+    {
+      "file": "CleanQuery.java",
+      "language": "java",
+      "details": []
+    },
+    {
+      "file": "strcpy.cpp",
+      "language": "cpp",
+      "details": [
+        {
+          "finding": "CWE-120@3",
+          "result": "TP"
+        }
+      ]
+    }
+  ]
+}

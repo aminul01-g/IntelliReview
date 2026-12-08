@@ -13,13 +13,13 @@ from .impact import ImpactReport, analyze_impact, is_test_path
 from .service import MAX_FILES, MAX_TOTAL_BYTES, RepositoryReport, analyze_repository
 
 __all__ = [
+    "MAX_FILES",
+    "MAX_TOTAL_BYTES",
     "ArchitectureFinding",
     "DebtReport",
     "DependencyGraph",
     "FileMetrics",
     "ImpactReport",
-    "MAX_FILES",
-    "MAX_TOTAL_BYTES",
     "RepositoryReport",
     "SourceFile",
     "analyze_architecture",

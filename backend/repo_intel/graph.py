@@ -168,7 +168,7 @@ class DependencyGraph:
     unresolved: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
     _reverse: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set), repr=False)
 
-    def finalize(self) -> "DependencyGraph":
+    def finalize(self) -> DependencyGraph:
         self._reverse = defaultdict(set)
         for importer, imported in self.edges.items():
             for target in imported:

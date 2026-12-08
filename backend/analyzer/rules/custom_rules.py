@@ -1,10 +1,18 @@
 import logging
-import re
+import time
 from typing import Any
 
+import regex
 import yaml
 
 logger = logging.getLogger(__name__)
+
+# User-supplied regexes are the ReDoS surface: patterns are matched with
+# the `regex` module's per-call timeout under an overall per-rule deadline,
+# and over-long patterns are rejected outright. Callers should still run
+# evaluate() off the event loop (routes use asyncio.to_thread).
+MAX_PATTERN_LENGTH = 1000
+RULE_TIME_BUDGET_SECONDS = 2.0
 
 
 class CustomRuleEngine:
@@ -69,27 +77,55 @@ class CustomRuleEngine:
                     continue
                     
                 if pattern_type == "regex":
-                    try:
-                        for idx, line in enumerate(lines):
-                            if re.search(match_str, line):
-                                findings.append({
-                                    "id": f"{rule_id}-{idx+1}",
-                                    "type": rule_id,
-                                    "severity": severity,
-                                    "line": idx + 1,
-                                    "message": f"Rule '{rule_name}' triggered: {message}",
-                                    "suggestion": suggestion,
-                                    "confidence": 1.0,
-                                    "cwe": rule.get("cwe")
-                                })
-                    # A bad user-supplied regex must not break evaluation
-                    # of the remaining rules.
-                    except Exception:
-
+                    if len(match_str) > MAX_PATTERN_LENGTH:
                         logger.warning(
-                            "Skipping custom rule %s: invalid regex",
-                            rule_id,
-                            exc_info=True,
+                            "Skipping custom rule %s: pattern too long (%d chars)",
+                            rule_id, len(match_str),
+                        )
+                        continue
+                    try:
+                        compiled = regex.compile(match_str)
+                    except regex.error:
+                        logger.warning("Skipping custom rule %s: invalid regex", rule_id, exc_info=True)
+                        continue
+                    # A bad user-supplied regex must not break evaluation
+                    # of the remaining rules, nor hang the worker: the
+                    # regex module enforces a timeout per search and the
+                    # whole rule has a wall-clock budget.
+                    deadline = time.monotonic() + RULE_TIME_BUDGET_SECONDS
+                    timed_out = False
+                    for idx, line in enumerate(lines):
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            timed_out = True
+                            break
+                        try:
+                            matched = compiled.search(line, timeout=remaining)
+                        except TimeoutError:
+                            timed_out = True
+                            break
+                        except Exception:
+                            logger.warning("Skipping custom rule %s: regex error", rule_id, exc_info=True)
+                            timed_out = True
+                            break
+                        if matched:
+                            findings.append({
+                                "id": f"{rule_id}-{idx+1}",
+                                "type": rule_id,
+                                "severity": severity,
+                                "line": idx + 1,
+                                "message": f"Rule '{rule_name}' triggered: {message}",
+                                "suggestion": suggestion,
+                                "confidence": 0.9,
+                                "cwe": rule.get("cwe"),
+                                "source": "heuristic",
+                                "rule_id": rule_id,
+                                "evidence": line.strip()[:200],
+                            })
+                    if timed_out:
+                        logger.warning(
+                            "Custom rule %s exceeded its %.1fs evaluation budget; partial results kept",
+                            rule_id, RULE_TIME_BUDGET_SECONDS,
                         )
                 elif pattern_type == "substring":
                     for idx, line in enumerate(lines):
@@ -101,8 +137,11 @@ class CustomRuleEngine:
                                 "line": idx + 1,
                                 "message": f"Rule '{rule_name}' triggered: {message}",
                                 "suggestion": suggestion,
-                                "confidence": 1.0,
-                                "cwe": rule.get("cwe")
+                                "confidence": 0.9,
+                                "cwe": rule.get("cwe"),
+                                "source": "heuristic",
+                                "rule_id": rule_id,
+                                "evidence": line.strip()[:200],
                             })
 
         return findings

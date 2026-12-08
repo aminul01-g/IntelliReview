@@ -12,11 +12,19 @@ class PatternLearner:
     def __init__(self):
         self.model_name = "Gemini-3.5-Flash"
 
-    async def get_rule_statistics(self, db: AsyncSession) -> list[dict[str, Any]]:
-        """Calculate acceptance rate for each rule from the feedback table."""
+    async def get_rule_statistics(self, db: AsyncSession, user_id: int | None = None) -> list[dict[str, Any]]:
+        """Calculate acceptance rate for each rule from feedback telemetry.
+
+        Scoped to one user when ``user_id`` is given — production callers
+        must pass it: one user's rejects must never demote or ignore a
+        rule for everyone else. ``None`` (all users) exists only for
+        legacy tests/back-compat.
+        """
         # Fetch feedback raw records and group in Python, to stay
         # compatible across SQL dialects.
         raw_stmt = select(Feedback)
+        if user_id is not None:
+            raw_stmt = raw_stmt.where(Feedback.user_id == user_id)
         result = await db.execute(raw_stmt)
         feedbacks = result.scalars().all()
 
@@ -51,17 +59,17 @@ class PatternLearner:
 
         return rule_stats
 
-    async def should_demote_or_ignore(self, rule_id: str, db: AsyncSession) -> str:
+    async def should_demote_or_ignore(self, rule_id: str, db: AsyncSession, user_id: int | None = None) -> str:
         """Determines if a rule should be demoted or ignored based on feedback history."""
-        stats = await self.get_rule_statistics(db)
+        stats = await self.get_rule_statistics(db, user_id=user_id)
         for s in stats:
             if s["rule_id"] == rule_id:
                 return s["status"]
         return "ACTIVE"
 
-    async def generate_deduced_rules_summary(self, db: AsyncSession) -> str:
+    async def generate_deduced_rules_summary(self, db: AsyncSession, user_id: int | None = None) -> str:
         """Generates a text summary detailing user habits and auto-learned rules."""
-        stats = await self.get_rule_statistics(db)
+        stats = await self.get_rule_statistics(db, user_id=user_id)
         if not stats:
             return "No feedback telemetry collected yet to deduce custom rules."
 

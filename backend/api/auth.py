@@ -63,6 +63,8 @@ def verify_token(token: str) -> str | None:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
         if payload.get("refresh") or payload.get("type") == "refresh":
             return None
+        if "type" in payload and payload.get("type") != "access":
+            return None
         email: str | None = payload.get("sub")
         if email is None:
             return None
@@ -103,7 +105,7 @@ async def get_current_user(
             user_stmt = select(User).where(User.id == db_key.user_id)
             user_result = await db.execute(user_stmt)
             user = user_result.scalar_one_or_none()
-            if user:
+            if user and user.is_active:
                 return user
         raise credentials_exception
 
@@ -119,7 +121,7 @@ async def get_current_user(
     stmt = select(User).where(User.email == email)
     result = await db.execute(stmt)
     user = result.scalar_one_or_none()
-    if user is None:
+    if user is None or not user.is_active:
         raise credentials_exception
 
     return user

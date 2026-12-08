@@ -42,19 +42,24 @@ class SeverityOrchestrator:
                 for rule_code, target_severity in matches:
                     overrides[rule_code.strip()] = target_severity.strip().lower()
 
-        # 3. Process and calibrate findings
+        # 3. Telemetry is per-user: fetch this user's rule stats once
+        # (previously refetched for every finding, across all users).
+        stats = await self.learner.get_rule_statistics(self.db, user_id=user_id)
+        telemetry_by_rule = {s["rule_id"]: s["status"] for s in stats}
+
+        # 4. Process and calibrate findings
         calibrated_findings = []
         severity_ladder = ["info", "low", "medium", "high", "critical"]
 
         for issue in raw_findings:
             rule_id = issue.get("type", "unknown")
-            
+
             # Skip if rules are ignored
             if rule_id in ignored_rules:
                 continue
 
-            # Check telemetry status
-            telemetry_status = await self.learner.should_demote_or_ignore(rule_id, self.db)
+            # Check telemetry status (this user's feedback only)
+            telemetry_status = telemetry_by_rule.get(rule_id, "ACTIVE")
             if telemetry_status == "IGNORED":
                 continue
 

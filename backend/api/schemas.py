@@ -104,6 +104,12 @@ class AnalysisRequest(BaseModel):
     options: dict[str, Any] | None = None
 
 
+# Where a finding came from. The three tiers must stay distinguishable:
+# deterministic (AST-verified), heuristic (pattern/rule based), ai
+# (model-generated, unverified), demo (canned text, no analysis performed).
+FindingSource = str  # "deterministic" | "heuristic" | "ai" | "demo"
+
+
 class Issue(BaseModel):
     id: str
     type: str
@@ -115,6 +121,10 @@ class Issue(BaseModel):
     quick_fix: str | None = None
     cwe: str | None = None
     reference_url: str | None = None
+    source: FindingSource = "heuristic"
+    rule_id: str | None = None
+    end_line: int | None = None
+    evidence: str | None = None
 
 
 class Metrics(BaseModel):

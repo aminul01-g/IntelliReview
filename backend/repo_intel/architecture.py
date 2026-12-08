@@ -8,7 +8,7 @@ separate, clearly labelled layer.
 from __future__ import annotations
 
 import posixpath
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from .graph import DependencyGraph, SourceFile
 

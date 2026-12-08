@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import logging
 import secrets
@@ -111,6 +112,26 @@ def normalize_finding(finding: Any) -> dict[str, Any] | None:
     severity = str(finding.get("severity") or "info").lower()
     if severity not in _VALID_SEVERITIES:
         severity = "info"
+    # Confidence is model/rule-asserted: coerce to a clamped float so a
+    # string or 8500 (%-style) value can never reach the Issue schema.
+    try:
+        confidence = float(finding.get("confidence"))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        confidence = 0.5
+    confidence = max(0.0, min(1.0, confidence))
+    source = str(finding.get("source") or "heuristic").lower()
+    if source not in {"deterministic", "heuristic", "ai", "demo"}:
+        source = "heuristic"
+    # AI confidence is an unverified claim; cap it so it can never outrank
+    # deterministic evidence numerically.
+    if source == "ai":
+        confidence = min(confidence, 0.8)
+    try:
+        end_line = int(finding["end_line"]) if finding.get("end_line") is not None else None
+    except (TypeError, ValueError):
+        end_line = None
+    if end_line is not None and end_line < max(line, 0):
+        end_line = None
     return {
         **finding,
         "type": str(finding.get("type") or "general"),
@@ -118,7 +139,33 @@ def normalize_finding(finding: Any) -> dict[str, Any] | None:
         "line": max(line, 0),
         "message": message,
         "suggestion": str(finding.get("suggestion") or ""),
+        "confidence": confidence,
+        "source": source,
+        "rule_id": str(finding.get("rule_id") or finding.get("type") or "general"),
+        "end_line": end_line,
+        "evidence": (str(finding["evidence"])[:300] if finding.get("evidence") else None),
+        # Server-assigned ids only: LLM-supplied ids are not trusted.
+        "id": str(finding.get("id") or hashlib.sha256(
+            f"{finding.get('type')}:{line}:{message}".encode()).hexdigest()[:12]),
     }
+
+
+def dedupe_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop AI duplicates of non-AI findings at the same rule+line.
+
+    Deterministic/heuristic findings are inserted before AI findings, so
+    keeping the first occurrence prefers verified evidence and prevents
+    double-counting (e.g. scanner CWE-89 and model CWE-89 on one line).
+    """
+    seen: set[tuple[int, str]] = set()
+    kept: list[dict[str, Any]] = []
+    for finding in findings:
+        key = (int(finding.get("line") or 0), str(finding.get("type") or "").upper())
+        if key in seen and finding.get("source") == "ai":
+            continue
+        seen.add(key)
+        kept.append(finding)
+    return kept
 
 
 # =============================================================================
@@ -183,7 +230,7 @@ async def refresh(request: Request, data: dict[str, str], db: AsyncSession = Dep
     stmt = select(User).where(User.email == email)
     res = await db.execute(stmt)
     user = res.scalar_one_or_none()
-    if not user:
+    if not user or not user.is_active:
         raise HTTPException(status_code=401, detail="User not found")
 
     access = create_access_token(user.email)
@@ -431,7 +478,9 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
             rules_res = await db.execute(rules_stmt)
             for custom_rule in rules_res.scalars().all():
                 engine = CustomRuleEngine(rules_yaml=custom_rule.definition_yaml)
-                findings = engine.evaluate(data.code, filepath, lang)
+                # Regex work is CPU-bound with an internal time budget;
+                # keep it off the event loop.
+                findings = await asyncio.to_thread(engine.evaluate, data.code, filepath, lang)
                 raw_findings.extend(findings)
 
         # Run Parallel AI Auditing
@@ -449,27 +498,37 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
                 raw_str = f"{issue.get('type')}:{issue.get('line')}:{issue.get('message')}"
                 issue["id"] = hashlib.sha256(raw_str.encode()).hexdigest()[:12]
 
-        # Calibrate & filter via Orchestrator
-        orchestrator = SeverityOrchestrator(db)
-        calibrated_findings = await orchestrator.calibrate(data.project_id, current_user.id, raw_findings)
-        # LLM output is untrusted; normalise before it reaches the Issue schema.
-        calibrated_findings = [
-            normalised for finding in calibrated_findings
+        # Normalise BEFORE calibration: LLM output is untrusted, and the
+        # calibrator assumes string severity/message. Dedupe next so an
+        # AI restatement of a verified finding can't double-count.
+        normalised_findings = [
+            normalised for finding in raw_findings
             if (normalised := normalize_finding(finding)) is not None
         ]
+        normalised_findings = dedupe_findings(normalised_findings)
+
+        # Calibrate & filter via Orchestrator
+        orchestrator = SeverityOrchestrator(db)
+        calibrated_findings = await orchestrator.calibrate(data.project_id, current_user.id, normalised_findings)
 
         # Generate File review overview
         generator = SuggestionGenerator()
         try:
             overview = await generator.generate_general_review_async(data.code, calibrated_findings, lang)
             if overview:
+                is_demo = generator.is_demo_mode
                 calibrated_findings.insert(0, {
                     "id": "ai-general-summary",
                     "type": "ai_overview",
                     "severity": "info",
                     "line": 0,
                     "message": "Executive AI File Review",
-                    "suggestion": overview
+                    "suggestion": overview,
+                    # Canned demo text must be machine-distinguishable,
+                    # not just labelled inside the prose.
+                    "source": "demo" if is_demo else "ai",
+                    "confidence": 0.0 if is_demo else 0.8,
+                    "rule_id": "ai_overview",
                 })
         # The AI overview is best-effort; its failure must not fail
         # the analysis.
@@ -480,7 +539,9 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
         # Generate Auto-fixes
         auto_fixes = []
         criticals = [i for i in calibrated_findings if i.get("severity") in ["critical", "high"]]
-        if criticals:
+        # In demo mode the "fix" is a canned comment, not a patch:
+        # never append it to auto_fixes as if it were generated.
+        if criticals and not generator.is_demo_mode:
             try:
                 fix_patch = await generator.generate_auto_fix_async(data.code, criticals, lang, filepath)
                 if fix_patch:
@@ -522,18 +583,22 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
 
 
 @router.post("/review/better-fix")
-async def request_better_fix(payload: dict[str, Any], current_user: User = Depends(get_current_user)):
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def request_better_fix(request: Request, payload: dict[str, Any], current_user: User = Depends(get_current_user)):
     """Request Better Fix - regenerates Monaco file text."""
     code = payload.get("code")
     message = payload.get("message")
     language = payload.get("language", "python")
-    
+
     if not code or not message:
          raise HTTPException(status_code=400, detail="code and message parameters are required")
+    if len(str(code).encode("utf-8")) > settings.MAX_FILE_SIZE_BYTES:
+        raise HTTPException(status_code=400, detail="Code sample is too large")
 
     generator = SuggestionGenerator()
     corrected_code = await generator.generate_alternative_fix_async(code, message, language)
-    return {"corrected_code": corrected_code}
+    # Demo output is canned example code: flag it machine-readably.
+    return {"corrected_code": corrected_code, "demo": generator.is_demo_mode}
 
 
 @router.post("/review/ignore-pattern")
@@ -587,7 +652,9 @@ async def record_feedback(data: FeedbackCreate, current_user: User = Depends(get
 # =============================================================================
 
 @router.post("/rules-studio/evaluate")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
 async def evaluate_studio_rule(
+    request: Request,
     payload: dict[str, str],
     current_user: User = Depends(get_current_user),
 ):
@@ -605,7 +672,7 @@ async def evaluate_studio_rule(
         raise HTTPException(status_code=400, detail="Rule definition is too large")
 
     engine = CustomRuleEngine(rules_yaml=yaml_def)
-    findings = engine.evaluate(code, "test_file", language)
+    findings = await asyncio.to_thread(engine.evaluate, code, "test_file", language)
 
     # Return matching lines
     matched_lines = [f.get("line") for f in findings]
@@ -717,25 +784,24 @@ async def get_tech_debt_heatmap(current_user: User = Depends(get_current_user), 
     # Sort files by debt score
     heatmap = sorted(heatmap, key=lambda x: x["debt_score"], reverse=True)
     
-    # Fallback default values
-    if not heatmap:
-        heatmap = [
-            {"file_path": "api/routes/analysis.py", "security": 4, "performance": 2, "style": 8, "debt_score": 66},
-            {"file_path": "dashboard/src/pages/ReviewEngine.tsx", "security": 1, "performance": 3, "style": 12, "debt_score": 49},
-            {"file_path": "analyzer/feedback/severity_orchestrator.py", "security": 2, "performance": 1, "style": 4, "debt_score": 33},
-        ]
+    # No fabricated fallback rows: an empty heatmap means no analyses yet.
 
     return heatmap
 
 
 @router.post("/research/hypothesize-fix", response_model=HypothesizeFixResponse)
-async def hypothesize_fix(data: HypothesizeFixRequest, current_user: User = Depends(get_current_user)):
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def hypothesize_fix(request: Request, data: HypothesizeFixRequest, current_user: User = Depends(get_current_user)):
     generator = SuggestionGenerator()
     hypothesis = await generator.generate_architectural_hypothesis(data.problem_statement, data.context_code)
-    
+
+    if generator.is_demo_mode:
+        # Canned text is not a measured hypothesis.
+        return HypothesizeFixResponse(hypothesis=hypothesis, confidence=0.0, suggested_steps=[])
+
     return HypothesizeFixResponse(
         hypothesis=hypothesis,
-        confidence=0.85,
+        confidence=0.5,
         suggested_steps=[
             "Step 1: Extract dependency calls into Interface facades.",
             "Step 2: Wrap execution logic in async coroutines with timeout constraints.",
@@ -747,8 +813,8 @@ async def hypothesize_fix(data: HypothesizeFixRequest, current_user: User = Depe
 @router.get("/research/deduced-patterns")
 async def get_deduced_patterns(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
     learner = PatternLearner()
-    summary = await learner.generate_deduced_rules_summary(db)
-    stats = await learner.get_rule_statistics(db)
+    summary = await learner.generate_deduced_rules_summary(db, user_id=current_user.id)
+    stats = await learner.get_rule_statistics(db, user_id=current_user.id)
     
     return {
         "summary": summary,
@@ -770,10 +836,12 @@ async def get_history(
     stmt = select(Analysis).where(Analysis.user_id == current_user.id)
     if project_id:
         stmt = stmt.where(Analysis.project_id == project_id)
-    stmt = stmt.order_by(Analysis.created_at.desc()).limit(limit)
+    stmt = stmt.order_by(Analysis.created_at.desc()).limit(max(1, min(limit, 200)))
     res = await db.execute(stmt)
     analyses = res.scalars().all()
 
+    # original_code/metrics are included (owner-scoped above) so the
+    # Review workspace can faithfully reopen a past scan.
     return [{
         "analysis_id": a.id,
         "project_id": a.project_id,
@@ -784,6 +852,8 @@ async def get_history(
         "lines": a.metrics.get("lines_of_code", 0) if a.metrics else 0,
         "issues_count": len(a.issues) if a.issues else 0,
         "issues": a.issues or [],
+        "metrics": a.metrics or {},
+        "original_code": a.original_code or "",
         "processing_time": a.processing_time
     } for a in analyses]
 
@@ -801,7 +871,8 @@ async def delete_history_item(analysis_id: int, current_user: User = Depends(get
 # =============================================================================
 
 @router.post("/profile/change-password")
-async def change_password(data: PasswordChange, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
+@limiter.limit(AUTH_RATE_LIMIT)
+async def change_password(request: Request, data: PasswordChange, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
     if not verify_password(data.old_password, current_user.hashed_password):
          raise HTTPException(status_code=400, detail="Incorrect old password")
 

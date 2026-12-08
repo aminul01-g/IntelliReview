@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import api from '../lib/api';
 import {
-  AlertTriangle, ArrowRight, CheckCircle2, FileCode2, FolderGit2, Gauge,
-  GitBranch, Layers, Loader2, Play, ShieldAlert, Trash2, UploadCloud,
+  AlertTriangle, ArrowRight, CheckCircle2, Copy, Download, FileCode2, FlaskConical,
+  FolderGit2, Gauge, GitBranch, GitPullRequest, History, Layers, Loader2, Play,
+  Save, Search, ShieldAlert, ShieldCheck, Trash2, UploadCloud,
 } from 'lucide-react';
 
 const MAX_FILES = 60;
@@ -47,6 +48,42 @@ const riskStyles: Record<string, string> = {
   high: 'text-rose-600 dark:text-rose-400',
 };
 
+interface SymbolHit {
+  path: string; name: string; kind: string; line: number; signature: string;
+  docstring: string | null; score: number; matchedOn: string[];
+}
+interface DiffFinding { type: string; severity: string; line: number; message: string; verification?: { status: string } }
+interface DiffResponse {
+  verdict: 'block' | 'warn' | 'pass'; reasons: string[];
+  summary: { filesChanged: number; additions: number; deletions: number; findingsBySeverity: Record<string, number>; confirmedSecurityFindings: number };
+  files: { path: string; status: string; additions: number; deletions: number; findings: DiffFinding[] }[];
+  skippedPaths: { path: string; reason: string }[];
+}
+interface GateCheck { name: string; threshold: number | boolean; actual: number; passed: boolean; message: string }
+interface GateResponse { gate: { passed: boolean; verdict: string; checks: GateCheck[] } }
+interface SnapshotRow {
+  id: number; label: string | null; fileCount: number; averageDebt: number;
+  riskScore: number; cycles: number; createdAt: string | null;
+  averageDebtDelta?: number; riskDelta?: number;
+}
+interface SuggestResponse {
+  path: string; suggestedFilename: string; generatedCode: string;
+  suggestions: { symbol: string; kind: string; line: number; rationale: string }[]; notes: string[];
+}
+
+const SAMPLE_DIFF = `diff --git a/app/core/config.py b/app/core/config.py
+--- a/app/core/config.py
++++ b/app/core/config.py
+@@ -1 +1,2 @@
+ SECRET = "demo"
++api_key = "sk-live-9f8e7d6c5b4a39281706"`;
+
+const verdictStyles: Record<string, string> = {
+  block: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-900',
+  warn: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-900',
+  pass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900',
+};
+
 const SAMPLE_FILES: RepoFile[] = [
   { path: 'app/main.py', content: 'from app.api import routes\nfrom app.core import config\n' },
   { path: 'app/api/routes.py', content: 'from app.services import matcher\nfrom app.core import config\n' },
@@ -72,6 +109,86 @@ const RepoIntelligence: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [exploreQuery, setExploreQuery] = useState('');
+  const [exploreSymbols, setExploreSymbols] = useState<SymbolHit[]>([]);
+  const [explorePaths, setExplorePaths] = useState<string[]>([]);
+  const [neighbors, setNeighbors] = useState<{ path: string; imports: string[]; importedBy: string[] } | null>(null);
+  const [diffText, setDiffText] = useState('');
+  const [diffResult, setDiffResult] = useState<DiffResponse | null>(null);
+  const [suggestPath, setSuggestPath] = useState('');
+  const [suggestResult, setSuggestResult] = useState<SuggestResponse | null>(null);
+  const [gateResult, setGateResult] = useState<GateResponse | null>(null);
+  const [snapshots, setSnapshots] = useState<SnapshotRow[]>([]);
+  const [snapshotLabel, setSnapshotLabel] = useState('');
+  const [sectionBusy, setSectionBusy] = useState<string | null>(null);
+  const [sectionError, setSectionError] = useState<string | null>(null);
+
+  const fetchSnapshots = async () => {
+    try {
+      const { data } = await api.get<SnapshotRow[]>('/repo-intel/snapshots');
+      setSnapshots(data);
+    } catch { /* snapshot history is optional context; stay quiet if unavailable */ }
+  };
+
+  useEffect(() => { void fetchSnapshots(); }, []);
+
+  const sectionCall = async (name: string, action: () => Promise<void>) => {
+    setSectionBusy(name); setSectionError(null);
+    try { await action(); } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      setSectionError(detail || 'Request failed. Check the snapshot and try again.');
+    } finally { setSectionBusy(null); }
+  };
+
+  const runExplore = () => { void sectionCall('explore', async () => {
+    const { data } = await api.post('/repo-intel/explore', { files, query: exploreQuery || null, limit: 20 });
+    setExploreSymbols(data.symbolResults || []);
+    setExplorePaths((data.fileResults || []).map((f: { path: string }) => f.path));
+    setNeighbors(null);
+  }); };
+
+  const runNeighbors = (path: string) => { void sectionCall('neighbors', async () => {
+    const { data } = await api.post('/repo-intel/explore', { files, path });
+    setNeighbors(data.neighbors || null);
+  }); };
+
+  const runDiffReview = () => { void sectionCall('diff', async () => {
+    const { data } = await api.post<DiffResponse>('/repo-intel/diff-review', { files, diff: diffText });
+    setDiffResult(data);
+  }); };
+
+  const runSuggest = () => { void sectionCall('suggest', async () => {
+    if (!suggestPath) { setSectionError('Pick a file from the snapshot first.'); return; }
+    const { data } = await api.post<SuggestResponse>('/repo-intel/test-suggestions', { files, path: suggestPath });
+    setSuggestResult(data);
+  }); };
+
+  const runGate = () => { void sectionCall('gate', async () => {
+    const { data } = await api.post<GateResponse>('/repo-intel/gate', { files, changed_paths: changed });
+    setGateResult(data);
+  }); };
+
+  const saveSnapshot = () => { void sectionCall('snapshot', async () => {
+    await api.post('/repo-intel/snapshots', { files, changed_paths: changed, label: snapshotLabel || null });
+    setSnapshotLabel('');
+    await fetchSnapshots();
+  }); };
+
+  const deleteSnapshot = (id: number) => { void sectionCall('snapshot', async () => {
+    await api.delete(`/repo-intel/snapshots/${id}`);
+    await fetchSnapshots();
+  }); };
+
+  const downloadSuggestions = () => {
+    if (!suggestResult) return;
+    const blob = new Blob([suggestResult.generatedCode], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = suggestResult.suggestedFilename.split('/').pop() || 'suggested_tests.py';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const totalBytes = useMemo(
     () => files.reduce((sum, file) => sum + new Blob([file.content]).size, 0),
@@ -343,6 +460,200 @@ const RepoIntelligence: React.FC = () => {
           )}
         </div>
       </div>
+
+      {sectionError && (
+        <p className="text-sm text-rose-600 dark:text-rose-400 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 px-4 py-3">{sectionError}</p>
+      )}
+
+      {/* Knowledge Explorer */}
+      <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
+        <h2 className="font-semibold flex items-center gap-2"><Search size={17} /> Knowledge explorer</h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Lexical symbol search over the snapshot above (transparent token-overlap scoring, shown per hit). Click a hit to see its import neighbours.
+        </p>
+        <div className="flex gap-2">
+          <input value={exploreQuery} onChange={(e) => setExploreQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') runExplore(); }}
+            placeholder="Search symbols, e.g. rank items"
+            className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-sm" />
+          <button onClick={runExplore} disabled={!files.length || sectionBusy === 'explore'}
+            className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+            {sectionBusy === 'explore' ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} Search
+          </button>
+        </div>
+        {exploreSymbols.length > 0 && (
+          <div className="space-y-1.5 max-h-64 overflow-y-auto">
+            {exploreSymbols.map((hit) => (
+              <button key={`${hit.path}:${hit.line}:${hit.name}`} onClick={() => runNeighbors(hit.path)}
+                className="w-full text-left rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                <span className="font-mono font-semibold">{hit.name}</span>
+                <span className="text-slate-400 text-xs font-mono"> · {hit.path}:{hit.line} · score {hit.score}</span>
+                <span className="block text-xs text-slate-500">{hit.matchedOn.join('; ')}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {explorePaths.length > 0 && <p className="text-xs text-slate-500">Matching files: {explorePaths.join(', ')}</p>}
+        {neighbors && (
+          <div className="text-sm rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2 space-y-1">
+            <p className="font-mono text-xs">{neighbors.path}</p>
+            <p className="text-xs text-slate-500">Imports: {neighbors.imports.join(', ') || 'none'}</p>
+            <p className="text-xs text-slate-500">Imported by: {neighbors.importedBy.join(', ') || 'none'}</p>
+          </div>
+        )}
+      </section>
+
+      {/* Diff review */}
+      <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="font-semibold flex items-center gap-2"><GitPullRequest size={17} /> Diff review</h2>
+          <button onClick={() => setDiffText(SAMPLE_DIFF)} className="px-3 py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+            Load sample diff
+          </button>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Paste a git unified diff. Findings are attributed only to added lines, verified where possible, and combined with snapshot blast radius for a block/warn/pass verdict.
+        </p>
+        <textarea value={diffText} onChange={(e) => setDiffText(e.target.value)} rows={7}
+          placeholder="diff --git a/app/core/config.py b/app/core/config.py&#10;--- a/app/core/config.py&#10;+++ b/app/core/config.py&#10;@@ -1 +1,2 @@&#10; ..."
+          className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-xs font-mono" />
+        <button onClick={runDiffReview} disabled={!diffText.trim() || sectionBusy === 'diff'}
+          className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+          {sectionBusy === 'diff' ? <Loader2 size={15} className="animate-spin" /> : <GitPullRequest size={15} />} Review diff
+        </button>
+        {diffResult && (
+          <div className="space-y-2">
+            <span className={`inline-block px-2.5 py-1 rounded-md border text-xs font-bold uppercase ${verdictStyles[diffResult.verdict]}`}>
+              Verdict: {diffResult.verdict}
+            </span>
+            <ul className="text-sm space-y-1">
+              {diffResult.reasons.map((reason) => <li key={reason} className="text-slate-600 dark:text-slate-300">{reason}</li>)}
+            </ul>
+            <p className="text-xs text-slate-500">
+              {diffResult.summary.filesChanged} file(s) · +{diffResult.summary.additions} / −{diffResult.summary.deletions} ·{' '}
+              {diffResult.summary.confirmedSecurityFindings} dataflow-confirmed finding(s)
+            </p>
+            {diffResult.files.filter((f) => f.findings.length > 0).map((file) => (
+              <div key={file.path} className="rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 text-sm">
+                <p className="font-mono text-xs">{file.path} <span className="text-slate-400">({file.status})</span></p>
+                {file.findings.map((finding, idx) => (
+                  <p key={idx} className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                    <span className="font-semibold uppercase">{finding.severity}</span> line {finding.line}: {finding.type} — {finding.message}
+                    {finding.verification?.status === 'confirmed' && <span className="text-rose-600 dark:text-rose-400 font-semibold"> · dataflow confirmed</span>}
+                  </p>
+                ))}
+              </div>
+            ))}
+            {diffResult.skippedPaths.length > 0 && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">Skipped invalid diff paths: {diffResult.skippedPaths.map((s) => s.path).join(', ')}</p>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {/* Test suggestions */}
+        <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
+          <h2 className="font-semibold flex items-center gap-2"><FlaskConical size={17} /> Test suggestions</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Skeleton tests from parsed symbols — TODOs need your real inputs and assertions. Nothing is written to your project.</p>
+          <div className="flex gap-2">
+            <select value={suggestPath} onChange={(e) => setSuggestPath(e.target.value)}
+              className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-sm">
+              <option value="">Select a snapshot file…</option>
+              {files.map((f) => <option key={f.path} value={f.path}>{f.path}</option>)}
+            </select>
+            <button onClick={runSuggest} disabled={sectionBusy === 'suggest'}
+              className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+              {sectionBusy === 'suggest' ? <Loader2 size={15} className="animate-spin" /> : <FlaskConical size={15} />} Generate
+            </button>
+          </div>
+          {suggestResult && (
+            <div className="space-y-2">
+              <p className="text-xs text-slate-500">Suggested file: <span className="font-mono">{suggestResult.suggestedFilename}</span></p>
+              <div className="flex gap-2">
+                <button onClick={() => { void navigator.clipboard?.writeText(suggestResult.generatedCode); }}
+                  className="px-3 py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5">
+                  <Copy size={13} /> Copy
+                </button>
+                <button onClick={downloadSuggestions}
+                  className="px-3 py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5">
+                  <Download size={13} /> Download
+                </button>
+              </div>
+              <pre className="max-h-64 overflow-auto rounded-lg bg-slate-950 text-slate-100 text-[11px] p-3 whitespace-pre">{suggestResult.generatedCode}</pre>
+            </div>
+          )}
+        </section>
+
+        {/* CI gate */}
+        <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <h2 className="font-semibold flex items-center gap-2"><ShieldCheck size={17} /> CI quality gate</h2>
+            <button onClick={runGate} disabled={!files.length || sectionBusy === 'gate'}
+              className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+              {sectionBusy === 'gate' ? <Loader2 size={15} className="animate-spin" /> : <ShieldCheck size={15} />} Evaluate (defaults)
+            </button>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Default policy: risk ≤ 70, zero cycles, average debt ≤ 40, no high architecture findings. Pin thresholds in your pipeline via the gate API.</p>
+          {gateResult && (
+            <div className="space-y-1.5">
+              <span className={`inline-block px-2.5 py-1 rounded-md border text-xs font-bold uppercase ${gateResult.gate.passed ? verdictStyles.pass : verdictStyles.block}`}>
+                {gateResult.gate.passed ? 'Gate passed' : 'Gate failed'}
+              </span>
+              {gateResult.gate.checks.map((check) => (
+                <p key={check.name} className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                  {check.passed
+                    ? <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+                    : <AlertTriangle size={13} className="text-rose-500 shrink-0" />}
+                  {check.message}
+                </p>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Snapshot trend */}
+      <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="font-semibold flex items-center gap-2"><History size={17} /> Snapshot trend</h2>
+          <div className="flex gap-2">
+            <input value={snapshotLabel} onChange={(e) => setSnapshotLabel(e.target.value)} placeholder="Label (optional)"
+              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-1.5 text-sm" />
+            <button onClick={saveSnapshot} disabled={!files.length || sectionBusy === 'snapshot'}
+              className="px-3 py-1.5 rounded-lg text-xs bg-primary text-white font-semibold flex items-center gap-1.5 disabled:opacity-50 hover:opacity-90">
+              {sectionBusy === 'snapshot' ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Save snapshot
+            </button>
+          </div>
+        </div>
+        {snapshots.length === 0 ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">No snapshots yet. Run an analysis, then save one to start tracking debt and risk over time.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <th className="py-2 pr-3">Label</th><th className="py-2 pr-3">When</th><th className="py-2 pr-3">Files</th>
+                  <th className="py-2 pr-3">Avg debt</th><th className="py-2 pr-3">Risk</th><th className="py-2 pr-3">Cycles</th><th className="py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {snapshots.map((row) => (
+                  <tr key={row.id} className="border-b border-slate-100 dark:border-slate-800/60 last:border-0">
+                    <td className="py-2 pr-3">{row.label || '—'}</td>
+                    <td className="py-2 pr-3 text-xs">{row.createdAt ? new Date(row.createdAt).toLocaleString() : 'unknown'}</td>
+                    <td className="py-2 pr-3">{row.fileCount}</td>
+                    <td className="py-2 pr-3">{row.averageDebt}{row.averageDebtDelta != null && row.averageDebtDelta !== 0 ? ` (${row.averageDebtDelta > 0 ? '+' : ''}${row.averageDebtDelta})` : ''}</td>
+                    <td className="py-2 pr-3">{row.riskScore}{row.riskDelta != null && row.riskDelta !== 0 ? ` (${row.riskDelta > 0 ? '+' : ''}${row.riskDelta})` : ''}</td>
+                    <td className="py-2 pr-3">{row.cycles}</td>
+                    <td className="py-2"><button onClick={() => deleteSnapshot(row.id)} className="text-slate-400 hover:text-rose-500" title="Delete snapshot"><Trash2 size={14} /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 };

@@ -16,7 +16,30 @@ export interface IssueType {
   rule_id?: string;
   end_line?: number;
   evidence?: string;
+  // Dataflow-lite verdict from the backend verifier (present only for
+  // verifiable security findings).
+  verification?: {
+    status: 'confirmed' | 'sanitized' | 'unconfirmed' | 'unknown';
+    confidence?: number;
+    explanation?: string;
+    evidence_chain?: string[];
+    method?: string;
+  };
 }
+
+const VERIFICATION_LABELS: Record<string, string> = {
+  confirmed: 'Dataflow confirmed',
+  sanitized: 'Dataflow sanitized',
+  unconfirmed: 'No untrusted flow found',
+  unknown: 'Dataflow unverified',
+};
+
+const VERIFICATION_STYLES: Record<string, string> = {
+  confirmed: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30',
+  sanitized: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
+  unconfirmed: 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20',
+  unknown: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20',
+};
 
 const SOURCE_LABELS: Record<string, string> = {
   deterministic: 'Deterministic',
@@ -107,6 +130,15 @@ const SuggestionCard: React.FC<SuggestionCardProps> = ({
             </span>
           )}
           
+          {issue.verification && (
+            <span
+              title={issue.verification.explanation || issue.verification.method || ''}
+              className={`px-2 py-0.5 rounded-full text-xs font-semibold ${VERIFICATION_STYLES[issue.verification.status] || VERIFICATION_STYLES.unknown}`}
+            >
+              {VERIFICATION_LABELS[issue.verification.status] || issue.verification.status}
+            </span>
+          )}
+
           {issue.cwe && (
             <a 
               href={issue.reference_url || `https://cwe.mitre.org/data/definitions/${issue.cwe.split('-')[1]}.html`}
@@ -131,6 +163,16 @@ const SuggestionCard: React.FC<SuggestionCardProps> = ({
       <h4 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-2">
         {issue.message}
       </h4>
+
+      {/* Verification explanation */}
+      {issue.verification?.explanation && (
+        <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 -mt-1">
+          {issue.verification.explanation}
+          {issue.verification.evidence_chain && issue.verification.evidence_chain.length > 0 && (
+            <span className="font-mono"> Flow: {issue.verification.evidence_chain.join(' → ')}</span>
+          )}
+        </p>
+      )}
 
       {/* Suggestion Text */}
       {issue.suggestion && (

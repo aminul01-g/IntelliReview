@@ -24,7 +24,7 @@ Without an LLM key the AI layer runs in labelled demo mode; every deterministic 
 
 ## Verify
 ```bash
-PYTHONPATH=. .venv/bin/pytest                                   # 139 tests
+PYTHONPATH=. .venv/bin/pytest                                   # 151 tests
 .venv/bin/ruff check .
 .venv/bin/python evaluation/evaluate.py                         # per-tier P/R/F1
 .venv/bin/python evaluation/evaluate_verification.py            # verifier study

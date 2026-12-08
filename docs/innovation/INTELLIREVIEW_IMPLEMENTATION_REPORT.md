@@ -55,6 +55,20 @@
 3. `d45542f fix(live-testing): lagging-snapshot diff fallback, empty suggestions state, eval GT correction`
 4. Docs/deployment commit (this report set + `.dockerignore`).
 
+## Roadmap follow-up slices (added after initial delivery, commit `865d729`)
+
+### Slice E — Cross-file taint (N28)
+- `backend/repo_intel/crossfile_taint.py`: snapshot call-graph with per-function summaries (param→return, param→sink per CWE) computed to a fixpoint; resolves same-file, `from module import func`, alias-module and fully-qualified calls. For a sink finding it traces caller parameters into the sink's parameters (depth ≤3) and tainted arguments into callee sinks, emitting hop chains (`name (api.handler) → services.get_user(user_id)`). Sanitised/literal caller arguments correctly yield no cross-file verdict.
+- `POST /repo-intel/crossfile-verify` (intra-file verdicts kept where no hop exists); diff review upgrades snapshot findings with cross-file evidence (`method=crossfile-taint`). Frontend: Cross-file flow panel + `(cross-file)` marker in diff findings.
+- Tests: `test_crossfile_taint.py` (7).
+
+### Slice F — Historical-finding awareness (N19)
+- `backend/analyzer/feedback/finding_history.py`: repeat/new annotation for deterministic/heuristic findings keyed by (rule, normalised evidence) — line-drift tolerant, scoped to the user's earlier scans of the same file/project. Suppression only via `options.suppress_repeats`, reported as `suppressed_repeats` in the analyze response; stored issues carry the `history` field.
+- Frontend: "Repeat from earlier scan" badge + Hide repeats toggle in the Review Workspace.
+- Tests: `test_finding_history.py` (5, incl. per-user/per-file scoping).
+
+Live verification of E/F was API-level against the running server (browser extension was offline — GUI panels are build-verified, not pixel-verified this round): scan1 `new`, scan2 `repeat` with previous id, suppression removed CWE-89 (count 1), cross-file endpoint and diff review both returned `crossfile-taint` confirmed/block. Totals now: **151 tests**, ruff clean, frontend build OK.
+
 ## Explicitly not implemented (honest scope)
 
 Cross-file taint (N28), historical-finding suppression (N19), predictive defect modelling (N23 — no outcome data), embeddings (no labelled retrieval set), GitHub webhook ingestion, Alembic migrations, Celery enqueueing of LLM work. Each is catalogued with rationale in the idea catalog/selection report rather than silently dropped.

@@ -51,5 +51,10 @@ All on the existing substrate (finding contract + repo graph), deterministic-fir
 - (live L1) Diff review false-pass when snapshot lagged diff. **Fixed + regression test.**
 - (live L2) Empty test-suggestions code block with no explanation. **Fixed + re-verified live.**
 
+## Roadmap follow-up (completed post-delivery, commit 865d729)
+- [x] Slice E — cross-file taint (N28): call-graph summaries, `/repo-intel/crossfile-verify`, diff-review upgrade, UI panel
+- [x] Slice F — historical-finding awareness (N19): repeat/new annotation, opt-in suppression, badges + Hide repeats toggle
+- Live verification: API-level (browser offline — GUI panels build-verified only, disclosed in live report). Totals: **151 tests**, ruff clean.
+
 ## Next actions
-None for this mission. Recommended follow-ups (in selection report): N28 cross-file taint, N19 historical-finding suppression, unparseable-diff `warn` wart, Docker image build verification wherever a daemon exists.
+None outstanding from the agreed roadmap top-two. Remaining documented roadmap: unparseable-diff `warn` wart, Docker image build verification wherever a daemon exists, calibrated confidence (N31), git-history ingestion (N24) → defect prediction (N23).

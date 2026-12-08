@@ -59,6 +59,18 @@ Loaded the sample snapshot (7 files) on Repo Intelligence and ran analysis (impa
 - `evidence/screenshots/intellireview-repo-intel.png` — Repo Intelligence with the new sections
 - `evidence/screenshots/intellireview-history.png` — persisted scan history
 
+## Addendum — roadmap slices E/F live verification (2026-12-08)
+
+For the follow-up slices (cross-file taint, historical-finding awareness) the browser extension was offline (`paired-offline`), so GUI clicking could not be repeated; the new panels are build-verified. The same journeys were executed against the live HTTP server (fresh registration, real DB):
+
+| Journey | Result |
+|---|---|
+| Analyze SQLi sample (1st) | CWE-89 annotated `history.status=new`, intra-file `confirmed` |
+| Analyze same code/file (2nd) | `history.status=repeat`, `previous_analysis_id` = 1st scan |
+| Analyze with `options.suppress_repeats=true` | CWE-89 absent from issues, `suppressed_repeats=1` |
+| `POST /repo-intel/crossfile-verify` (api→services snapshot) | CWE-89 `verification.method=crossfile-taint`, hop: `name (api.handler) → services.get_user(user_id)` |
+| `POST /repo-intel/diff-review` (same snapshot + sink diff) | verdict `block`, finding method `crossfile-taint` |
+
 ## Limitations of this testing
 
 Single browser/session, one test account, sample-scale inputs. Monaco was driven by keyboard/clipboard (no direct OS-level GUI automation). No load, concurrency, or cross-browser testing. LLM behaviour is demo-mode only in this environment (no provider keys); AI-tier live journeys therefore exercised the labelled-demo path, not a real model.

@@ -462,12 +462,16 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
         quality_issues = qual_detector.detect(data.code, filepath, lang)
 
         dup_issues = [{
-            "id": f"dup-{d['block2_start']}",
+            "id": f"dup-{d['block1_start']}-{d['block2_start']}",
             "type": "code_duplication",
             "severity": "medium",
             "line": d["block2_start"],
+            "end_line": d["block2_start"] + d.get("lines_count", 1) - 1,
             "message": f"Duplicate code from line {d['block1_start']}.",
-            "suggestion": "Extract matching code blocks to reusable methods."
+            "suggestion": "Extract matching code blocks to reusable methods.",
+            "confidence": 0.7,
+            "source": "heuristic",
+            "rule_id": "code_duplication",
         } for d in duplications]
 
         raw_findings = security_issues + quality_issues + dup_issues

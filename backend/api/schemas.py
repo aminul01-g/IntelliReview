@@ -125,6 +125,10 @@ class Issue(BaseModel):
     rule_id: str | None = None
     end_line: int | None = None
     evidence: str | None = None
+    # Dataflow-lite verdict for verifiable security findings (see
+    # backend/analyzer/detectors/verification.py). Absent when no verifier
+    # exists for the rule — never fabricated.
+    verification: dict[str, Any] | None = None
 
 
 class Metrics(BaseModel):
@@ -220,3 +224,46 @@ class RepoAnalyzeResponse(BaseModel):
     architecture: list[dict[str, Any]]
     debt: dict[str, Any]
     unresolvedImports: dict[str, list[str]]
+
+
+# Change-intelligence schemas (Slice B/C/D endpoints return dict payloads
+# composed by the repo_intel services; request shapes stay strictly bounded).
+class RepoDiffReviewRequest(BaseModel):
+    diff: str = Field(..., min_length=1, max_length=1_000_000)
+    files: list[RepoFile] = Field(default_factory=list, max_length=60)
+    forbidden_layers: list[tuple[str, str]] = Field(default_factory=list, max_length=20)
+
+
+class RepoExploreRequest(BaseModel):
+    files: list[RepoFile] = Field(..., min_length=1, max_length=60)
+    query: str | None = Field(default=None, max_length=200)
+    path: str | None = Field(default=None, max_length=300)
+    limit: int = Field(default=20, ge=1, le=100)
+
+
+class TestSuggestionsRequest(BaseModel):
+    files: list[RepoFile] = Field(..., min_length=1, max_length=60)
+    path: str = Field(..., min_length=1, max_length=300)
+
+
+class GateThresholds(BaseModel):
+    max_risk_score: int | None = Field(default=None, ge=0, le=100)
+    max_cycles: int | None = Field(default=None, ge=0)
+    max_average_debt: float | None = Field(default=None, ge=0)
+    max_high_architecture_findings: int | None = Field(default=None, ge=0)
+    fail_on_critical_findings: bool = True
+    fail_on_high_findings: bool = False
+
+
+class GateEvaluateRequest(BaseModel):
+    files: list[RepoFile] = Field(..., min_length=1, max_length=60)
+    changed_paths: list[str] = Field(default_factory=list, max_length=200)
+    diff: str | None = Field(default=None, max_length=1_000_000)
+    thresholds: GateThresholds | None = None
+
+
+class RepoSnapshotCreate(BaseModel):
+    files: list[RepoFile] = Field(..., min_length=1, max_length=60)
+    changed_paths: list[str] = Field(default_factory=list, max_length=200)
+    label: str | None = Field(default=None, max_length=120)
+    project_id: int | None = None

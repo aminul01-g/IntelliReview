@@ -8,26 +8,42 @@ separated from these reproducible findings.
 
 from .architecture import ArchitectureFinding, analyze_architecture, severity_counts
 from .debt import DebtReport, FileMetrics, analyze_debt
+from .diff_intel import FileDiff, Hunk, ParsedDiff, analyze_diff, parse_unified_diff
+from .explorer import Symbol, explore_repository, extract_symbols, tokenize
+from .gate import DEFAULT_THRESHOLDS, evaluate_gate
 from .graph import DependencyGraph, SourceFile, build_graph, normalize_repo_path
 from .impact import ImpactReport, analyze_impact, is_test_path
 from .service import MAX_FILES, MAX_TOTAL_BYTES, RepositoryReport, analyze_repository
+from .test_suggest import suggest_tests
 
 __all__ = [
+    "DEFAULT_THRESHOLDS",
     "MAX_FILES",
     "MAX_TOTAL_BYTES",
     "ArchitectureFinding",
     "DebtReport",
     "DependencyGraph",
+    "FileDiff",
     "FileMetrics",
+    "Hunk",
     "ImpactReport",
+    "ParsedDiff",
     "RepositoryReport",
     "SourceFile",
+    "Symbol",
     "analyze_architecture",
     "analyze_debt",
+    "analyze_diff",
     "analyze_impact",
     "analyze_repository",
     "build_graph",
+    "evaluate_gate",
+    "explore_repository",
+    "extract_symbols",
     "is_test_path",
     "normalize_repo_path",
+    "parse_unified_diff",
     "severity_counts",
+    "suggest_tests",
+    "tokenize",
 ]

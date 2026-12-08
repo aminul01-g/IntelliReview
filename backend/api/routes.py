@@ -17,6 +17,7 @@ from backend.analyzer.detectors.scanners import (
     QualityDetector,
     SecurityScanner,
 )
+from backend.analyzer.detectors.verification import verify_findings
 from backend.analyzer.feedback.severity_orchestrator import SeverityOrchestrator
 from backend.analyzer.rules.custom_rules import CustomRuleEngine
 from backend.api.auth import (
@@ -38,6 +39,7 @@ from backend.api.models import (
     Feedback,
     IgnoredRule,
     Project,
+    RepoSnapshot,
     User,
 )
 from backend.api.schemas import (
@@ -49,6 +51,7 @@ from backend.api.schemas import (
     CustomRuleCreate,
     CustomRuleResponse,
     FeedbackCreate,
+    GateEvaluateRequest,
     HypothesizeFixRequest,
     HypothesizeFixResponse,
     Issue,
@@ -58,6 +61,10 @@ from backend.api.schemas import (
     ProjectUpdate,
     RepoAnalyzeRequest,
     RepoAnalyzeResponse,
+    RepoDiffReviewRequest,
+    RepoExploreRequest,
+    RepoSnapshotCreate,
+    TestSuggestionsRequest,
     Token,
     UserCreate,
     UserLogin,
@@ -71,6 +78,10 @@ from backend.ml_models.agents.parallel_agents import MultiAgentOrchestrator
 from backend.ml_models.generators.suggestion_generator import SuggestionGenerator
 from backend.ml_models.pattern_learner import PatternLearner
 from backend.repo_intel import SourceFile, analyze_repository
+from backend.repo_intel.diff_intel import analyze_diff
+from backend.repo_intel.explorer import explore_repository
+from backend.repo_intel.gate import evaluate_gate
+from backend.repo_intel.test_suggest import suggest_tests
 
 logger = logging.getLogger(__name__)
 
@@ -516,6 +527,11 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
         ]
         normalised_findings = dedupe_findings(normalised_findings)
 
+        # Dataflow-lite verification: stamp verifiable security findings with
+        # a confirmed/sanitized/unconfirmed/unknown verdict. Enrichment only —
+        # findings are never removed or re-severitised here.
+        normalised_findings = verify_findings(data.code, lang, normalised_findings)
+
         # Calibrate & filter via Orchestrator
         orchestrator = SeverityOrchestrator(db)
         calibrated_findings = await orchestrator.calibrate(data.project_id, current_user.id, normalised_findings)
@@ -589,6 +605,31 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
         analysis.status = "FAILURE"
         await db.commit()
         raise HTTPException(status_code=500, detail=f"Analysis engine failed: {e!s}")
+
+
+@router.post("/review/verify")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def verify_snippet(request: Request, data: AnalysisRequest, current_user: User = Depends(get_current_user)):
+    """Run the deterministic security scanner and stamp verifiable findings
+    with dataflow-lite verdicts. No LLM, no persistence — the same code path
+    the evaluation corpus uses."""
+    if len(data.code.splitlines()) > settings.MAX_FILE_SIZE_LINES:
+        raise HTTPException(status_code=400, detail=f"File too large. Max supported is {settings.MAX_FILE_SIZE_LINES} lines.")
+    if len(data.code.encode("utf-8")) > settings.MAX_FILE_SIZE_BYTES:
+        raise HTTPException(status_code=400, detail=f"File too large. Max supported is {settings.MAX_FILE_SIZE_BYTES // 1024} KiB.")
+    lang = data.language or "python"
+    filepath = data.file_path or "snippet.py"
+    findings = SecurityScanner().scan(data.code, filepath, lang)
+    normalised = [n for f in findings if (n := normalize_finding(f)) is not None]
+    enriched = verify_findings(data.code, lang, dedupe_findings(normalised))
+    summary = {"confirmed": 0, "sanitized": 0, "unconfirmed": 0, "unknown": 0, "not_verified": 0}
+    for finding in enriched:
+        verdict = finding.get("verification")
+        if verdict and verdict.get("status") in summary:
+            summary[verdict["status"]] += 1
+        else:
+            summary["not_verified"] += 1
+    return {"language": lang, "file_path": filepath, "findings": enriched, "verification_summary": summary}
 
 
 @router.post("/review/better-fix")
@@ -949,3 +990,148 @@ async def analyze_repository_snapshot(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return report.to_dict()
+
+
+def _repo_files(items: list) -> list[SourceFile]:
+    return [SourceFile(path=item.path, content=item.content) for item in items]
+
+
+@router.post("/repo-intel/diff-review")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def diff_review(request: Request, data: RepoDiffReviewRequest, current_user: User = Depends(get_current_user)):
+    """Review a unified diff: findings on added lines only, verified, with
+    repository blast-radius context when a snapshot is supplied."""
+    try:
+        return analyze_diff(
+            _repo_files(data.files),
+            data.diff,
+            forbidden_layers=[(source, target) for source, target in data.forbidden_layers],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/repo-intel/explore")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def explore_repo_snapshot(request: Request, data: RepoExploreRequest, current_user: User = Depends(get_current_user)):
+    """Lexical symbol/file search, per-file outline and import neighbours."""
+    try:
+        return explore_repository(_repo_files(data.files), query=data.query, path=data.path, limit=data.limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/repo-intel/test-suggestions")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def repo_test_suggestions(request: Request, data: TestSuggestionsRequest, current_user: User = Depends(get_current_user)):
+    """Skeleton test suggestions for one snapshot file (review required)."""
+    try:
+        return suggest_tests(_repo_files(data.files), data.path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/repo-intel/gate")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def evaluate_repo_gate(request: Request, data: GateEvaluateRequest, current_user: User = Depends(get_current_user)):
+    """Evaluate CI gate policy over a snapshot (and optional diff findings).
+
+    Always HTTP 200 when the gate ran: branch on ``gate.passed`` /
+    ``gate.verdict`` in the pipeline (documented exit-code contract)."""
+    files = _repo_files(data.files)
+    try:
+        report = analyze_repository(files, changed_paths=data.changed_paths).to_dict()
+        diff_report = analyze_diff(files, data.diff) if data.diff else None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    thresholds = data.thresholds.model_dump() if data.thresholds else None
+    # None threshold values mean "use default"; evaluate_gate filters them.
+    if thresholds is not None:
+        thresholds = {k: v for k, v in thresholds.items() if v is not None}
+    gate = evaluate_gate(report, thresholds, diff_report)
+    return {"gate": gate, "diffVerdict": (diff_report or {}).get("verdict"), "summary": report["summary"]}
+
+
+def _serialize_snapshot(snapshot: RepoSnapshot, previous: RepoSnapshot | None = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "id": snapshot.id,
+        "label": snapshot.label,
+        "fileCount": snapshot.file_count,
+        "averageDebt": snapshot.average_debt,
+        "riskScore": snapshot.risk_score,
+        "cycles": snapshot.cycles,
+        "createdAt": snapshot.created_at.isoformat() if snapshot.created_at else None,
+    }
+    if previous is not None:
+        payload["averageDebtDelta"] = round(snapshot.average_debt - previous.average_debt, 2)
+        payload["riskDelta"] = snapshot.risk_score - previous.risk_score
+    return payload
+
+
+@router.post("/repo-intel/snapshots", status_code=status.HTTP_201_CREATED)
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def create_repo_snapshot(
+    request: Request,
+    data: RepoSnapshotCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """Analyse a snapshot and persist its headline metrics for trending."""
+    if data.project_id is not None:
+        project_res = await db.execute(
+            select(Project).where(Project.id == data.project_id, Project.user_id == current_user.id)
+        )
+        if project_res.scalar_one_or_none() is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+    try:
+        report = analyze_repository(_repo_files(data.files), changed_paths=data.changed_paths).to_dict()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    snapshot = RepoSnapshot(
+        user_id=current_user.id,
+        project_id=data.project_id,
+        label=data.label,
+        file_count=report["summary"]["files"],
+        average_debt=float(report["debt"].get("averageScore") or 0),
+        risk_score=int(report["impact"].get("riskScore") or 0),
+        cycles=int(report["summary"].get("cycles") or 0),
+        report=report,
+    )
+    db.add(snapshot)
+    await db.commit()
+    await db.refresh(snapshot)
+    return _serialize_snapshot(snapshot)
+
+
+@router.get("/repo-intel/snapshots")
+async def list_repo_snapshots(
+    project_id: int | None = None,
+    limit: int = 50,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """Owner-scoped snapshot history, oldest first, with deltas vs the
+    previous snapshot (the trend series)."""
+    stmt = select(RepoSnapshot).where(RepoSnapshot.user_id == current_user.id)
+    if project_id is not None:
+        stmt = stmt.where(RepoSnapshot.project_id == project_id)
+    # id breaks created_at ties (second-resolution timestamps on SQLite).
+    stmt = stmt.order_by(RepoSnapshot.created_at.desc(), RepoSnapshot.id.desc()).limit(max(1, min(limit, 200)))
+    res = await db.execute(stmt)
+    snapshots = list(reversed(res.scalars().all()))  # chronological for deltas
+    return [
+        _serialize_snapshot(snapshot, snapshots[idx - 1] if idx > 0 else None)
+        for idx, snapshot in enumerate(snapshots)
+    ]
+
+
+@router.delete("/repo-intel/snapshots/{snapshot_id}")
+async def delete_repo_snapshot(
+    snapshot_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    stmt = delete(RepoSnapshot).where(RepoSnapshot.id == snapshot_id, RepoSnapshot.user_id == current_user.id)
+    await db.execute(stmt)
+    await db.commit()
+    return {"message": "Snapshot deleted successfully"}

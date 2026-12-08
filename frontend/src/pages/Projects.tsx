@@ -155,7 +155,7 @@ const Projects: React.FC = () => {
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-xl border border-rose-200/50 dark:border-rose-900/50 bg-rose-500/10 dark:bg-rose-950/20 text-rose-600 dark:text-rose-450 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl border border-rose-200/50 dark:border-rose-900/50 bg-rose-500/10 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 text-xs font-semibold">
           {error}
         </div>
       )}

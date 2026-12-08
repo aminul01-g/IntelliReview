@@ -186,7 +186,7 @@ const Dashboard: React.FC = () => {
         <div className="glass p-5 rounded-2xl border border-slate-200/50 dark:border-slate-800/40 relative overflow-hidden group">
           <div className="flex justify-between items-start">
             <span className="text-sm font-semibold text-slate-400 dark:text-slate-400">Total Open Issues</span>
-            <div className="p-2 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-450">
+            <div className="p-2 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400">
               <AlertTriangle size={18} />
             </div>
           </div>

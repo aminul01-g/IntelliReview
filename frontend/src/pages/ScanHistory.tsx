@@ -222,7 +222,7 @@ const ScanHistory: React.FC = () => {
                     <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
                       item.status === 'SUCCESS'
                         ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                        : 'bg-rose-500/10 text-rose-600 dark:text-rose-450 border-rose-500/20'
+                        : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
                     }`}>
                       {item.status}
                     </span>
@@ -280,7 +280,7 @@ const ScanHistory: React.FC = () => {
                             key={idx}
                             className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 flex items-start gap-3.5"
                           >
-                            <div className="p-1.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-450 mt-0.5">
+                            <div className="p-1.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 mt-0.5">
                               <AlertTriangle size={13} />
                             </div>
                             

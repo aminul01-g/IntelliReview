@@ -174,7 +174,7 @@ const RulesStudio: React.FC = () => {
         <div className={`p-4 rounded-xl border font-semibold text-xs transition-all ${
           message.type === 'success'
             ? 'border-emerald-200/50 dark:border-emerald-900/50 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-            : 'border-rose-200/50 dark:border-rose-900/50 bg-rose-500/10 text-rose-600 dark:text-rose-450'
+            : 'border-rose-200/50 dark:border-rose-900/50 bg-rose-500/10 text-rose-600 dark:text-rose-400'
         }`}>
           {message.text}
         </div>

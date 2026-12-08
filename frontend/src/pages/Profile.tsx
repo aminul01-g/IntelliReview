@@ -143,7 +143,7 @@ const Profile: React.FC = () => {
             </p>
 
             {newlyCreatedKey && (
-              <div className="p-4 rounded-xl border border-purple-250 dark:border-purple-900 bg-purple-500/10 dark:bg-purple-950/20 space-y-2">
+              <div className="p-4 rounded-xl border border-purple-200 dark:border-purple-900 bg-purple-500/10 dark:bg-purple-950/20 space-y-2">
                 <span className="text-[10px] font-extrabold text-purple-600 dark:text-purple-400 uppercase tracking-wider block">
                   Copy API Token Credentials (Shown only once)
                 </span>
@@ -161,7 +161,7 @@ const Profile: React.FC = () => {
             )}
 
             {keysError && (
-              <div className="p-3 text-xs font-semibold border border-rose-250 dark:border-rose-900 bg-rose-500/10 text-rose-500 rounded-xl">
+              <div className="p-3 text-xs font-semibold border border-rose-200 dark:border-rose-900 bg-rose-500/10 text-rose-500 rounded-xl">
                 {keysError}
               </div>
             )}
@@ -249,14 +249,15 @@ const Profile: React.FC = () => {
             {passwordMessage && (
               <div className={`p-3 text-xs font-semibold border rounded-xl ${
                 passwordMessage.type === 'success'
-                  ? 'border-emerald-250 dark:border-emerald-900 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                  : 'border-rose-250 dark:border-rose-900 bg-rose-500/10 text-rose-500'
+                  ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                  : 'border-rose-200 dark:border-rose-900 bg-rose-500/10 text-rose-500'
               }`}>
                 {passwordMessage.text}
               </div>
             )}
 
             <form onSubmit={handleChangePassword} className="space-y-4">
+              <input type="text" autoComplete="username" value={user?.email || ''} readOnly className="hidden" aria-hidden="true" tabIndex={-1} />
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-500">Current Password</label>
                 <input

@@ -261,6 +261,7 @@ const Profile: React.FC = () => {
                 <label className="text-xs font-semibold text-slate-500">Current Password</label>
                 <input
                   type="password"
+                  autoComplete="current-password"
                   required
                   value={oldPassword}
                   onChange={(e) => setOldPassword(e.target.value)}
@@ -273,6 +274,8 @@ const Profile: React.FC = () => {
                 <label className="text-xs font-semibold text-slate-500">New Password</label>
                 <input
                   type="password"
+                  autoComplete="new-password"
+                  minLength={8}
                   required
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -285,6 +288,8 @@ const Profile: React.FC = () => {
                 <label className="text-xs font-semibold text-slate-500">Confirm New Password</label>
                 <input
                   type="password"
+                  autoComplete="new-password"
+                  minLength={8}
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}

@@ -16,7 +16,7 @@ reading alone.
 ## Original vs final (selected, verified)
 | Area | Before | After |
 |---|---|---|
-| Tests | 87 passed, ruff 3 errors | **102 passed**, ruff clean, frontend build+lint green |
+| Tests | 87 passed, ruff 3 errors | **103 passed**, ruff clean, frontend build+lint green |
 | JS security | `eval()`/template-SQL: **0 findings** (smoke-verified) | CWE-95/CWE-89/CWE-79 patterns live |
 | Python AST | 2 checks, silent on syntax error | eval/exec, pickle, shell=True + syntax-error findings |
 | Finding provenance | none (AI/deterministic/demo indistinguishable) | `source` tier end-to-end, tier-ranked dedup |

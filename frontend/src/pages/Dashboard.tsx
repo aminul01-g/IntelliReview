@@ -88,10 +88,12 @@ const Dashboard: React.FC = () => {
     );
   }
 
-  // Health score derived from the backend tech-debt ratio.
-  // health = 100 - tech_debt_ratio * 20, clamped between 0 and 100
+  // Health score derived from the backend tech-debt ratio (minutes of
+  // remediation per line). The ratio explodes on tiny files, so use a
+  // log scale: health = clamp(100 - 25 * log10(1 + tdr), 0, 100).
+  // (The previous linear formula pinned every small scan at 0%.)
   const tdr = metrics?.tech_debt_ratio || 0;
-  const healthScore = Math.max(0, Math.min(100, Math.round(100 - tdr * 20)));
+  const healthScore = Math.max(0, Math.min(100, Math.round(100 - 25 * Math.log10(1 + tdr))));
 
   // Chart data comes only from real scan history. With fewer than two
   // scans there is no trend to show — render an honest empty state

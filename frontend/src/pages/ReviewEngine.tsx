@@ -194,6 +194,12 @@ const ReviewEngine: React.FC = () => {
         message: issue.message,
         language
       });
+      if (response.data.demo) {
+        // Demo mode returns a canned example snippet (in Python, whatever
+        // the language) — never overwrite the user's code with it.
+        setActiveFixMessage('Demo mode: no LLM API key is configured, so no real fix was generated. Your code was left unchanged.');
+        return;
+      }
       if (response.data.corrected_code) {
         updateCode(response.data.corrected_code);
         setIssues(prev => prev.filter(i => i.id !== issue.id));

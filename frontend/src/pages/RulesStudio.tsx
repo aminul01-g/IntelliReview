@@ -145,7 +145,7 @@ const RulesStudio: React.FC = () => {
             Custom Rules Studio
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Author high-performance AST regex custom rules and evaluate matching results in real time.
+            Author regex-based custom rules and evaluate matching results in real time.
           </p>
         </div>
 

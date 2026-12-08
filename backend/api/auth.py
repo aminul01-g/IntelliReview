@@ -114,6 +114,21 @@ async def get_current_user(
         raise credentials_exception
 
     token = credentials.credentials
+
+    # API keys presented as Bearer tokens (the documented pre-commit hook
+    # style) are accepted too: only the ir_ prefix routes here, then the
+    # same hashed lookup as the X-API-Key path applies.
+    if token.startswith("ir_"):
+        key_stmt = select(ApiKey).where(ApiKey.key_hash == hash_api_key(token))
+        key_result = await db.execute(key_stmt)
+        db_key = key_result.scalar_one_or_none()
+        if db_key:
+            user_stmt = select(User).where(User.id == db_key.user_id)
+            user = (await db.execute(user_stmt)).scalar_one_or_none()
+            if user and user.is_active:
+                return user
+        raise credentials_exception
+
     email = verify_token(token)
     if email is None:
         raise credentials_exception

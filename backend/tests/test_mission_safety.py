@@ -87,6 +87,19 @@ def test_history_includes_original_code_and_metrics(client):
     assert item and item[0]["metrics"]["lines_of_code"] == 1
 
 
+def test_api_key_accepted_as_bearer_token(client):
+    """The documented pre-commit hook sends the key as Authorization:
+    Bearer — that must authenticate (regression: it returned 401)."""
+    headers = _register(client, "bearerkey@example.com")
+    r = client.post("/api/v1/profile/api-keys", json={"name": "ci"}, headers=headers)
+    assert r.status_code in (200, 201), r.text
+    key = r.json()["api_key"]
+    r2 = client.post("/api/v1/review/analyze",
+                     json={"code": "x = eval(y)\n", "language": "python"},
+                     headers={"Authorization": f"Bearer {key}"})
+    assert r2.status_code == 200, r2.text
+
+
 def test_deduced_patterns_scoped_to_caller(client):
     a = _register(client, "alice@example.com")
     b = _register(client, "bob@example.com")

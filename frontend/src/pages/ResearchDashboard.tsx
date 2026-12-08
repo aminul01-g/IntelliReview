@@ -214,7 +214,7 @@ const ResearchDashboard: React.FC = () => {
             </div>
             
             <p className="text-xs text-slate-400 dark:text-slate-400 leading-relaxed font-semibold">
-              The neural pattern learner inspects developer ignore rates and calibrates rule weights.
+              The feedback learner inspects your accept/reject rates per rule and demotes or ignores rules you keep rejecting.
             </p>
 
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-900 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -297,7 +297,7 @@ const ResearchDashboard: React.FC = () => {
           <Lightbulb size={18} className="text-purple-500 animate-pulse" />
           <div>
             <h3 className="text-lg font-bold">Refactoring Hypothesis Solver</h3>
-            <p className="text-xs text-slate-400">Describe systemic repository failures or architecture limits, and let Gemini generate mathematical resolution pipelines.</p>
+            <p className="text-xs text-slate-400">Describe systemic repository failures or architecture limits, and let the AI reviewer draft a resolution plan.</p>
           </div>
         </div>
 

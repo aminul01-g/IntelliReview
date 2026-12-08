@@ -63,7 +63,7 @@ match verified behaviour; research + target architecture recorded;
 (Kubernetes/MongoDB) — flagged, not rewritten (see limitations).
 
 ## Testing
-- Backend: **102 passed** (87 baseline + 15 new: mission-safety ×8, engine
+- Backend: **103 passed** (87 baseline + 16 new: mission-safety ×9, engine
   slice-C ×7). Ruff: clean. Frontend: `npm run build` ✓, `npm run lint` ✓
   (0 errors / 50 warnings). No frontend test suite exists.
 - Live smoke (TestClient, temp DB): register → analyze JS `eval` detected

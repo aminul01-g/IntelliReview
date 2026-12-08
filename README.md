@@ -23,7 +23,7 @@ license: mit
     <img src="https://img.shields.io/badge/Python-3.12-blue?logo=python" />
     <img src="https://img.shields.io/badge/FastAPI-0.111-009688?logo=fastapi" />
     <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react" />
-    <img src="https://img.shields.io/badge/Tests-102%20passed-brightgreen" />
+    <img src="https://img.shields.io/badge/Tests-103%20passed-brightgreen" />
     <img src="https://img.shields.io/badge/License-MIT-lightgrey" />
   </p>
 </div>
@@ -172,7 +172,7 @@ docker compose -f docker-compose.prod.yml up --build
 ## Testing & evaluation
 
 ```bash
-PYTHONPATH=. .venv/bin/pytest          # 102 backend tests
+PYTHONPATH=. .venv/bin/pytest          # 103 backend tests
 .venv/bin/ruff check .                 # lint
 cd frontend && npm run build && npm run lint
 .venv/bin/python evaluation/evaluate.py  # per-tier precision/recall on the labelled corpus

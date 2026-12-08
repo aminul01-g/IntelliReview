@@ -773,25 +773,24 @@ async def get_tech_debt_heatmap(current_user: User = Depends(get_current_user), 
     res = await db.execute(stmt)
     analyses = res.scalars().all()
 
-    heatmap = []
+    # Aggregate per file (repeated scans of the same path must not
+    # appear as duplicate heatmap rows).
+    by_file: dict[str, dict[str, Any]] = {}
     for a in analyses:
         if not a.issues:
             continue
-        # Count issue types
         sec_count = len([i for i in a.issues if "sec-" in i.get("id", "") or "CWE" in i.get("type", "")])
         perf_count = len([i for i in a.issues if "perf" in i.get("id", "") or "performance" in i.get("type", "")])
         style_count = len([i for i in a.issues if "qual" in i.get("id", "") or "style" in i.get("type", "")])
-        
-        heatmap.append({
-            "file_path": a.file_path,
-            "security": sec_count,
-            "performance": perf_count,
-            "style": style_count,
-            "debt_score": sec_count * 10 + perf_count * 5 + style_count * 2
+        row = by_file.setdefault(a.file_path, {
+            "file_path": a.file_path, "security": 0, "performance": 0, "style": 0, "debt_score": 0,
         })
+        row["security"] += sec_count
+        row["performance"] += perf_count
+        row["style"] += style_count
+        row["debt_score"] += sec_count * 10 + perf_count * 5 + style_count * 2
 
-    # Sort files by debt score
-    heatmap = sorted(heatmap, key=lambda x: x["debt_score"], reverse=True)
+    heatmap = sorted(by_file.values(), key=lambda x: x["debt_score"], reverse=True)
     
     # No fabricated fallback rows: an empty heatmap means no analyses yet.
 

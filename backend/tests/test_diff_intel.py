@@ -93,6 +93,25 @@ def test_clean_diff_passes():
     assert report["summary"]["findingsBySeverity"] == {}
 
 
+def test_snapshot_lagging_diff_falls_back_to_hunk_scan():
+    # Regression (found in live UI testing): the snapshot file is a
+    # pre-change stub without the added line, so snapshot-only scanning
+    # missed the critical secret and the verdict wrongly passed.
+    files = [SourceFile(path="app/core/config.py", content='SECRET = "demo"\n')]
+    diff = (
+        "diff --git a/app/core/config.py b/app/core/config.py\n"
+        "--- a/app/core/config.py\n"
+        "+++ b/app/core/config.py\n"
+        "@@ -1 +1,2 @@\n"
+        " SECRET = \"demo\"\n"
+        "+api_key = \"sk-live-9f8e7d6c5b4a39281706\"\n"
+    )
+    report = analyze_diff(files, diff)
+    assert report["verdict"] == "block"
+    findings = report["files"][0]["findings"]
+    assert findings and findings[0]["type"] == "CWE-798" and findings[0]["line"] == 2
+
+
 def test_oversized_diff_rejected():
     with pytest.raises(ValueError, match="exceeds"):
         parse_unified_diff("x" * 1_000_001)

@@ -3,20 +3,20 @@
   "corpus_cases": 10,
   "per_tier": {
     "deterministic": {
-      "tp": 1,
-      "fp": 2,
-      "fn": 2,
-      "precision": 0.333,
-      "recall": 0.333,
-      "f1": 0.333
+      "tp": 3,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
     },
     "heuristic": {
-      "tp": 6,
-      "fp": 1,
-      "fn": 1,
-      "precision": 0.857,
-      "recall": 0.857,
-      "f1": 0.857
+      "tp": 7,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
     }
   },
   "cases": [
@@ -26,11 +26,7 @@
       "details": [
         {
           "finding": "CWE-89@4",
-          "result": "FP"
-        },
-        {
-          "finding": "CWE-89@5",
-          "result": "FN"
+          "result": "TP"
         }
       ]
     },
@@ -40,19 +36,11 @@
       "details": [
         {
           "finding": "CWE-502@5",
-          "result": "FP"
+          "result": "TP"
         },
         {
           "finding": "CWE-95@6",
-          "result": "FP"
-        },
-        {
-          "finding": "CWE-502@4",
-          "result": "FN"
-        },
-        {
-          "finding": "CWE-95@5",
-          "result": "FN"
+          "result": "TP"
         }
       ]
     },

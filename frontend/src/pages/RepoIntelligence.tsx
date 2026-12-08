@@ -567,7 +567,12 @@ const RepoIntelligence: React.FC = () => {
               {sectionBusy === 'suggest' ? <Loader2 size={15} className="animate-spin" /> : <FlaskConical size={15} />} Generate
             </button>
           </div>
-          {suggestResult && (
+          {suggestResult && suggestResult.suggestions.length === 0 && (
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              No public functions or classes were found in <span className="font-mono">{suggestResult.path}</span>, so no test skeletons were generated. Pick a file that defines functions.
+            </p>
+          )}
+          {suggestResult && suggestResult.suggestions.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs text-slate-500">Suggested file: <span className="font-mono">{suggestResult.suggestedFilename}</span></p>
               <div className="flex gap-2">

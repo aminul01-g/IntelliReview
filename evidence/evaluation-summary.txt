@@ -1,18 +1,14 @@
-{
-  "deterministic": {
-    "tp": 3,
-    "fp": 0,
-    "fn": 0,
-    "precision": 1.0,
-    "recall": 1.0,
-    "f1": 1.0
-  },
-  "heuristic": {
-    "tp": 7,
-    "fp": 0,
-    "fn": 0,
-    "precision": 1.0,
-    "recall": 1.0,
-    "f1": 1.0
-  }
-}
+IntelliReview evaluation summary (regenerated 2026-12-08, next-gen mission)
+Command: .venv/bin/python evaluation/evaluate.py   corpus_cases=10
+Method: SecurityScanner over labelled corpus; exact (type,line,source) match; AI excluded (no provider key; demo output unscored)
+
+deterministic: tp=3 fp=0 fn=0 precision=1.0 recall=1.0 f1=1.0
+heuristic: tp=7 fp=0 fn=0 precision=1.0 recall=1.0 f1=1.0
+
+Note: ground-truth line labels for sql_injection.py (5->4) and eval_pickle.py (4/5->5/6) were
+corrected 2026-12-08 to match the case sources; prior committed summary predated that fix.
+Corpus is small and author-built (smoke corpus, not a production benchmark).
+
+Verification study (.venv/bin/python evaluation/evaluate_verification.py): cases=11 checks=11 agreement=1.0
+scanner-fired checks=7 without flow support=1 share=0.143
+verifier wall time for corpus: 282.12 ms

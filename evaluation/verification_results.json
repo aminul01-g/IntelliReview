@@ -1,0 +1,136 @@
+{
+  "method": "verify_finding status vs hand-labelled expectation; scanner-fired subset reported separately",
+  "corpus_cases": 11,
+  "checks": 11,
+  "agreement": 1.0,
+  "per_expected_status": {
+    "confirmed": {
+      "expected": 7,
+      "agreed": 7
+    },
+    "sanitized": {
+      "expected": 2,
+      "agreed": 2
+    },
+    "unconfirmed": {
+      "expected": 2,
+      "agreed": 2
+    }
+  },
+  "scanner_fired_checks": 7,
+  "scanner_findings_without_flow_support": 1,
+  "scanner_unsupported_share": 0.143,
+  "verifier_wall_time_ms_for_corpus": 282.12,
+  "details": [
+    {
+      "file": "verify_sqli_param.py",
+      "type": "CWE-89",
+      "line": 3,
+      "via": "scanner",
+      "expectedStatus": "confirmed",
+      "gotStatus": "confirmed",
+      "agree": true,
+      "explanation": "Untrusted value(s) name reach cursor.execute() without a recognised sanitiser (intra-file AST taint)."
+    },
+    {
+      "file": "verify_sqli_indirect.py",
+      "type": "CWE-89",
+      "line": 3,
+      "via": "direct",
+      "expectedStatus": "confirmed",
+      "gotStatus": "confirmed",
+      "agree": true,
+      "explanation": "Untrusted value(s) query reach conn.execute() without a recognised sanitiser (intra-file AST taint)."
+    },
+    {
+      "file": "verify_sqli_sanitized.py",
+      "type": "CWE-89",
+      "line": 2,
+      "via": "direct",
+      "expectedStatus": "sanitized",
+      "gotStatus": "sanitized",
+      "agree": true,
+      "explanation": "Tainted value(s) name reach conn.execute() only inside recognised sanitiser calls."
+    },
+    {
+      "file": "verify_sqli_literal.py",
+      "type": "CWE-89",
+      "line": 2,
+      "via": "direct",
+      "expectedStatus": "unconfirmed",
+      "gotStatus": "unconfirmed",
+      "agree": true,
+      "explanation": "Sink argument to conn.execute() is a literal; no untrusted flow found in this file."
+    },
+    {
+      "file": "verify_eval_param.py",
+      "type": "CWE-95",
+      "line": 2,
+      "via": "scanner",
+      "expectedStatus": "confirmed",
+      "gotStatus": "confirmed",
+      "agree": true,
+      "explanation": "Untrusted value(s) expr reach eval() without a recognised sanitiser (intra-file AST taint)."
+    },
+    {
+      "file": "verify_eval_literal.py",
+      "type": "CWE-95",
+      "line": 2,
+      "via": "direct",
+      "expectedStatus": "unconfirmed",
+      "gotStatus": "unconfirmed",
+      "agree": true,
+      "explanation": "Sink argument to eval() is a literal; no untrusted flow found in this file."
+    },
+    {
+      "file": "verify_shell_param.py",
+      "type": "CWE-78",
+      "line": 5,
+      "via": "scanner",
+      "expectedStatus": "confirmed",
+      "gotStatus": "confirmed",
+      "agree": true,
+      "explanation": "Untrusted value(s) cmd reach subprocess.run() without a recognised sanitiser (intra-file AST taint)."
+    },
+    {
+      "file": "verify_innerhtml_param.js",
+      "type": "CWE-79",
+      "line": 2,
+      "via": "scanner",
+      "expectedStatus": "confirmed",
+      "gotStatus": "confirmed",
+      "agree": true,
+      "explanation": "Untrusted value(s) userHtml reach the sink on this line without a recognised sanitiser (line-oriented approximation; lower confidence)."
+    },
+    {
+      "file": "verify_innerhtml_sanitized.js",
+      "type": "CWE-79",
+      "line": 2,
+      "via": "scanner",
+      "expectedStatus": "sanitized",
+      "gotStatus": "sanitized",
+      "agree": true,
+      "explanation": "A sanitiser call appears in the sink expression; treated as sanitised (line-oriented approximation)."
+    },
+    {
+      "file": "verify_sqli_template.js",
+      "type": "CWE-89",
+      "line": 2,
+      "via": "scanner",
+      "expectedStatus": "confirmed",
+      "gotStatus": "confirmed",
+      "agree": true,
+      "explanation": "Untrusted value(s) id reach the sink on this line without a recognised sanitiser (line-oriented approximation; lower confidence)."
+    },
+    {
+      "file": "verify_eval_param.js",
+      "type": "CWE-95",
+      "line": 2,
+      "via": "scanner",
+      "expectedStatus": "confirmed",
+      "gotStatus": "confirmed",
+      "agree": true,
+      "explanation": "Untrusted value(s) code reach the sink on this line without a recognised sanitiser (line-oriented approximation; lower confidence)."
+    }
+  ]
+}

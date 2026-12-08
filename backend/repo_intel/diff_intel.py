@@ -229,10 +229,18 @@ def analyze_diff(
         if file_diff.status == "deleted":
             findings: list[dict[str, Any]] = []
         elif file_diff.path in snapshot:
-            findings = _scan_snapshot_file(
-                snapshot[file_diff.path], file_diff.path, language or "python",
-                file_diff.added_line_numbers,
-            )
+            content = snapshot[file_diff.path]
+            added = file_diff.added_line_numbers
+            # The snapshot should normally be post-change content. If it lags
+            # the diff (added lines beyond its length — e.g. an older stub),
+            # snapshot scanning would silently miss those lines, so fall back
+            # to hunk scanning for this file.
+            if added and max(added) > len(content.splitlines()):
+                findings = _scan_hunk_text(file_diff, language) if language != "other" else []
+            else:
+                findings = _scan_snapshot_file(
+                    content, file_diff.path, language or "python", added,
+                )
         else:
             findings = _scan_hunk_text(file_diff, language) if language != "other" else []
         for finding in findings:

@@ -78,3 +78,15 @@ def test_create_rule_rejects_invalid_yaml(client):
         headers=headers,
     )
     assert good.status_code in (200, 201), good.text
+
+
+def test_empty_code_submission_rejected(client):
+    headers = _auth(_register(client, "rules-empty@example.com"))
+    for code in ("", "   \n\t\n"):
+        response = client.post(
+            f"{API_PREFIX}/review/analyze",
+            json={"code": code, "language": "python", "file_path": "x.py"},
+            headers=headers,
+        )
+        assert response.status_code == 400
+        assert "Code is empty" in response.json()["detail"]

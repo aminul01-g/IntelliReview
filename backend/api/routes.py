@@ -460,6 +460,8 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
     start_time = time.time()
     
     # Validation checks
+    if not data.code.strip():
+        raise HTTPException(status_code=400, detail="Code is empty — paste or type some code before running the quality gate.")
     line_count = len(data.code.splitlines())
     if line_count > settings.MAX_FILE_SIZE_LINES:
         raise HTTPException(status_code=400, detail=f"File too large. Max supported is {settings.MAX_FILE_SIZE_LINES} lines.")

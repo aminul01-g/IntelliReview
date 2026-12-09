@@ -10,7 +10,10 @@ against the expected status. Reports:
   flow check does not support) — a policy *could* demote these, but no such
   policy ships in the analyze pipeline today; this study measures the signal,
   it does not claim a deployed reduction,
-- verifier latency over the corpus.
+- verifier latency over the corpus,
+- agreement grouped by the verdict's categorical ``evidence_strength``
+  (presentation label only — with 11 checks this is a grouping, not a
+  calibration estimate; no ECE is computed or claimed).
 
 Usage:  .venv/bin/python evaluation/evaluate_verification.py
 Writes: evaluation/verification_results.json
@@ -35,6 +38,7 @@ def main() -> int:
     total = 0
     agreed = 0
     per_status: dict[str, dict[str, int]] = {}
+    per_strength: dict[str, dict[str, int]] = {}
     scanner_fired = 0
     scanner_unsupported = 0  # sanitized or unconfirmed among scanner findings
     started = time.perf_counter()
@@ -68,9 +72,14 @@ def main() -> int:
             bucket = per_status.setdefault(expected["status"], {"expected": 0, "agreed": 0})
             bucket["expected"] += 1
             bucket["agreed"] += 1 if is_agree else 0
+            strength = verdict.get("evidence_strength") or "none"
+            strength_bucket = per_strength.setdefault(strength, {"checks": 0, "agreed": 0})
+            strength_bucket["checks"] += 1
+            strength_bucket["agreed"] += 1 if is_agree else 0
             details.append({
                 "file": case["file"], "type": expected["type"], "line": expected["line"],
                 "via": via, "expectedStatus": expected["status"], "gotStatus": got,
+                "evidenceStrength": strength,
                 "agree": is_agree, "explanation": verdict.get("explanation"),
             })
 
@@ -81,6 +90,11 @@ def main() -> int:
         "checks": total,
         "agreement": round(agreed / total, 3) if total else 0.0,
         "per_expected_status": per_status,
+        "per_evidence_strength": per_strength,
+        "evidence_strength_note": (
+            "Categorical method-strength label, not a calibrated probability; "
+            "corpus is too small for calibration (ECE) estimation."
+        ),
         "scanner_fired_checks": scanner_fired,
         "scanner_findings_without_flow_support": scanner_unsupported,
         "scanner_unsupported_share": round(scanner_unsupported / scanner_fired, 3) if scanner_fired else 0.0,

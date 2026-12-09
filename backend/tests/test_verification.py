@@ -1,7 +1,11 @@
 """Tests for the dataflow-lite finding verifier (Slice A)."""
 
 from backend.analyzer.detectors.scanners import SecurityScanner
-from backend.analyzer.detectors.verification import verify_finding, verify_findings
+from backend.analyzer.detectors.verification import (
+    evidence_strength,
+    verify_finding,
+    verify_findings,
+)
 
 
 def _scan_and_verify(code: str, language: str, filename: str) -> list[dict]:
@@ -131,3 +135,34 @@ def test_verify_findings_does_not_mutate_input():
     before = [dict(f) for f in findings]
     verify_findings(code, "python", findings)
     assert findings == before
+
+
+def test_evidence_strength_labels_follow_method_and_status():
+    # Python-AST / cross-file confirmations are the strongest evidence the
+    # verifier produces; the JS line approximation is deliberately weaker,
+    # and "unknown" carries no evidence either way. These are ordinal
+    # labels, not calibrated probabilities (see verification docstring).
+    py = verify_finding(
+        "def f(name, conn):\n    conn.execute(f\"SELECT '{name}'\")\n",
+        "python", {"type": "CWE-89", "line": 2},
+    )
+    assert py is not None and py["evidence_strength"] == "strong"
+
+    js = verify_finding(
+        "function render(userHtml) {\n  el.innerHTML = userHtml;\n}\n",
+        "javascript", {"type": "CWE-79", "line": 2},
+    )
+    assert js is not None and js["status"] == "confirmed" and js["evidence_strength"] == "weak"
+
+    sanitized = verify_finding(
+        "def f(name, conn):\n    conn.execute(f\"SELECT '{escape(name)}'\")\n",
+        "python", {"type": "CWE-89", "line": 2},
+    )
+    assert sanitized is not None and sanitized["evidence_strength"] == "moderate"
+
+    unknown = verify_finding("void f(char* x) { system(x); }", "cpp", {"type": "CWE-78", "line": 1})
+    assert unknown is not None and unknown["evidence_strength"] == "none"
+
+    assert evidence_strength({"status": "confirmed", "method": "crossfile-taint"}) == "strong"
+    assert evidence_strength(None) == "none"
+    assert evidence_strength({"status": "unknown", "method": "python-ast-taint-lite"}) == "none"

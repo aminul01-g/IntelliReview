@@ -35,6 +35,7 @@ from backend.analyzer.detectors.verification import (
     _is_source_expr,
     _qualified_name,
     _sink_match,
+    stamp_evidence_strength,
 )
 
 from .graph import SourceFile
@@ -414,7 +415,7 @@ def verify_crossfile(
 
     if not confirmed:
         return None
-    return {
+    return stamp_evidence_strength({
         "status": "confirmed",
         "confidence": 0.8,
         "method": "crossfile-taint",
@@ -423,7 +424,7 @@ def verify_crossfile(
             f"Untrusted data crosses a function boundary into the {cwe} sink at "
             f"{path}:{line}: " + "; ".join(hops) + " (snapshot call-graph analysis)."
         ),
-    }
+    })
 
 
 def verify_crossfile_findings(

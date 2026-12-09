@@ -18,6 +18,15 @@ Scope is deliberately narrow and honest: single file, Python via :mod:`ast`,
 JavaScript via a line-oriented approximation. It is *not* interprocedural,
 not alias-aware, and JS results carry lower confidence. Verdicts enrich
 findings; they never delete them and never change severity by themselves.
+
+Each verdict also carries a categorical ``evidence_strength``
+(``strong`` / ``moderate`` / ``weak`` / ``none``) summarising how much
+trust the *method* behind the status deserves: a Python-AST or
+cross-file ``confirmed`` is strong, a JS line-oriented ``confirmed`` is
+weak, ``unknown`` is none. This is an ordinal label for presentation —
+**not** a calibrated probability (idea N31): the labelled corpus is far
+too small (11 checks) to estimate calibration error honestly, so no
+percentage is attached to it.
 """
 
 from __future__ import annotations
@@ -348,7 +357,35 @@ def _verify_javascript(code: str, cwe: str, line: int) -> dict[str, Any]:
             "explanation": "Sink variables could not be traced to a function parameter within this file."}
 
 
-def verify_finding(code: str, language: str, finding: dict[str, Any]) -> dict[str, Any] | None:
+def evidence_strength(verdict: dict[str, Any] | None) -> str:
+    """Categorical strength of a verdict's evidence (see module docstring).
+
+    Ordinal presentation label only — never a probability. ``unknown``
+    (and missing verdicts) carry no evidence either way.
+    """
+    if not verdict:
+        return "none"
+    status = str(verdict.get("status") or "")
+    method = str(verdict.get("method") or "")
+    if status == "confirmed":
+        if method in {"python-ast-taint-lite", "crossfile-taint"}:
+            return "strong"
+        if method == "js-line-taint-lite":
+            return "weak"
+        return "moderate"
+    if status in {"sanitized", "unconfirmed"}:
+        # A negative verdict is only as good as sanitiser/source
+        # recognition; the JS approximation recognises less, so weaker.
+        return "weak" if method == "js-line-taint-lite" else "moderate"
+    return "none"
+
+
+def stamp_evidence_strength(verdict: dict[str, Any]) -> dict[str, Any]:
+    """Copy of ``verdict`` with ``evidence_strength`` filled in."""
+    return {**verdict, "evidence_strength": evidence_strength(verdict)}
+
+
+def _verify_finding_unstamped(code: str, language: str, finding: dict[str, Any]) -> dict[str, Any] | None:
     """Return a verification verdict for one finding, or ``None`` if the
     finding's type has no verifier. Never raises."""
     cwe = str(finding.get("type") or finding.get("rule_id") or "").upper()
@@ -370,6 +407,13 @@ def verify_finding(code: str, language: str, finding: dict[str, Any]) -> dict[st
                 "explanation": "Verifier failed to analyse this finding; the original finding is unchanged."}
     return {"status": "unknown", "confidence": 0.3, "method": "unsupported-language",
             "explanation": f"Dataflow verification is not implemented for language '{language}'."}
+
+
+def verify_finding(code: str, language: str, finding: dict[str, Any]) -> dict[str, Any] | None:
+    """Verification verdict with ``evidence_strength`` stamped (see
+    :func:`evidence_strength`). ``None`` when no verifier applies."""
+    verdict = _verify_finding_unstamped(code, language, finding)
+    return None if verdict is None else stamp_evidence_strength(verdict)
 
 
 def verify_findings(code: str, language: str, findings: list[dict[str, Any]]) -> list[dict[str, Any]]:

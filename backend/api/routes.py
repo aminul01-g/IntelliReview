@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+import regex
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -772,6 +773,31 @@ async def evaluate_studio_rule(
         raise HTTPException(status_code=400, detail="Rule definition is too large")
 
     engine = CustomRuleEngine(rules_yaml=yaml_def)
+    # The engine is deliberately tolerant (a bad stored rule must not break
+    # analysis), but the interactive Studio must not report a false clean
+    # "0 violations" for YAML that never parsed. Surface problems as 400 —
+    # the frontend already renders detail as an error message.
+    if engine.parse_error:
+        raise HTTPException(status_code=400, detail=f"Invalid rule YAML: {engine.parse_error}")
+    if not engine.rules or not all(isinstance(rule, dict) for rule in engine.rules):
+        raise HTTPException(status_code=400, detail="No valid rules found in the YAML definition (expected a rule mapping or list of rule mappings).")
+    _VALID_SEVERITIES = {"critical", "high", "medium", "low", "info"}
+    problems: list[str] = []
+    for rule in engine.rules:
+        severity = str(rule.get("severity", "medium")).lower()
+        if severity not in _VALID_SEVERITIES:
+            problems.append(f"rule '{rule.get('name', 'custom-rule')}': invalid severity '{severity}'")
+        patterns = CustomRuleEngine._normalise_patterns(rule)
+        if not patterns:
+            problems.append(f"rule '{rule.get('name', 'custom-rule')}': no pattern defined")
+        for pattern_def in patterns:
+            if pattern_def.get("type") == "regex":
+                try:
+                    regex.compile(pattern_def.get("value", ""))
+                except (regex.error, TypeError):
+                    problems.append(f"rule '{rule.get('name', 'custom-rule')}': invalid regex pattern")
+    if problems:
+        raise HTTPException(status_code=400, detail="Invalid rule definition: " + "; ".join(problems))
     findings = await asyncio.to_thread(engine.evaluate, code, "test_file", language)
 
     # Return matching lines

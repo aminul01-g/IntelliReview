@@ -20,6 +20,11 @@ class CustomRuleEngine:
 
     def __init__(self, rules_yaml: str = "", rules: list[dict[str, Any]] | None = None):
         self.rules = rules or []
+        # Recorded (not raised) so tolerant callers (analysis pipeline) can
+        # ignore bad stored rules, while interactive callers (Rules Studio
+        # evaluate) can surface the problem to the user instead of
+        # reporting a false "0 violations".
+        self.parse_error: str | None = None
         if rules_yaml:
             try:
                 parsed = yaml.safe_load(rules_yaml)
@@ -31,10 +36,10 @@ class CustomRuleEngine:
                     # Rules Studio saves a single flat rule
                     # (name/severity/pattern/message); accept it too.
                     self.rules.append(parsed)
-            # User-supplied rules YAML; invalid input is ignored rather
-            # than breaking analysis.
-            except Exception:
-
+                elif parsed is not None:
+                    self.parse_error = "YAML must be a rule mapping or a list of rules"
+            except Exception as exc:
+                self.parse_error = f"{type(exc).__name__}: {exc}"
                 logger.warning("Ignoring invalid custom rules YAML", exc_info=True)
 
     @staticmethod

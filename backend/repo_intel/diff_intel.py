@@ -14,6 +14,9 @@ snapshot, this module:
    verdict accounts for blast radius, not just the changed text.
 5. Emits a deterministic verdict (``block`` / ``warn`` / ``pass``) from
    documented thresholds — a policy summary, not a model judgement.
+   Non-empty input that parses to zero reviewable files is ``warn``
+   (``summary.unparseable``) rather than a silent pass; truly empty
+   input passes with ``summary.emptyInput`` set.
 
 Known limitation: when no snapshot file exists for a path, findings are
 produced by scanning hunk text with context/removed lines blanked, so
@@ -280,7 +283,26 @@ def analyze_diff(
 
     critical_high = severity_counts.get("critical", 0) + severity_counts.get("high", 0)
     medium = severity_counts.get("medium", 0)
-    if critical_high:
+    is_empty_input = not diff.strip()
+    unparseable = bool(diff.strip()) and not parsed.files
+    if unparseable:
+        # Non-empty input that yielded no reviewable file hunks (not a
+        # unified diff, binary/mode-only changes this parser cannot review,
+        # or every path rejected) must not silently "pass": nothing was
+        # verified. Truly empty input, by contrast, genuinely has nothing
+        # to review and passes below.
+        verdict = "warn"
+        reasons.append(
+            "No reviewable file hunks could be parsed from this input "
+            "(not a unified diff, a binary/mode-only change, or all paths "
+            "rejected); nothing was verified."
+        )
+        if parsed.skipped:
+            reasons.append(f"{len(parsed.skipped)} diff path(s) were rejected as invalid.")
+    elif is_empty_input:
+        verdict = "pass"
+        reasons.append("Empty diff — nothing to review.")
+    elif critical_high:
         verdict = "block"
         reasons.append(f"{critical_high} critical/high finding(s) on added lines.")
     elif impact and impact.get("riskBand") == "high":
@@ -306,6 +328,8 @@ def analyze_diff(
             "findingsBySeverity": severity_counts,
             "confirmedSecurityFindings": confirmed,
             "snapshotProvided": bool(files),
+            "emptyInput": is_empty_input,
+            "unparseable": unparseable,
         },
         "files": file_results,
         "impact": impact,

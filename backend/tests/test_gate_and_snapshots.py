@@ -89,8 +89,19 @@ def test_explore_and_suggest_and_gate_and_diff_endpoints(client):
     assert review.json()["verdict"] == "pass"
 
     bad = client.post(f"{API_PREFIX}/repo-intel/diff-review", json={"files": files, "diff": "x"}, headers=_auth(token))
-    assert bad.status_code == 200  # unparseable diff -> empty report, not a 500
+    assert bad.status_code == 200  # unparseable diff -> warn report, not a 500
     assert bad.json()["summary"]["filesChanged"] == 0
+    assert bad.json()["verdict"] == "warn"
+    assert bad.json()["summary"]["unparseable"] is True
+
+    gate_bad_diff = client.post(
+        f"{API_PREFIX}/repo-intel/gate",
+        json={"files": files, "diff": "not a diff", "thresholds": {"max_cycles": 3}},
+        headers=_auth(token),
+    )
+    assert gate_bad_diff.status_code == 200
+    assert gate_bad_diff.json()["gate"]["passed"] is False
+    assert gate_bad_diff.json()["diffVerdict"] == "warn"
 
 
 def test_snapshot_persistence_trend_and_tenancy(client):

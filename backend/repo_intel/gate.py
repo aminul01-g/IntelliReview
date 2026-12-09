@@ -94,6 +94,12 @@ def evaluate_gate(
                 high == 0,
                 f"{high} high finding(s) on added lines must be 0.",
             ))
+        if (diff_report.get("summary") or {}).get("unparseable"):
+            checks.append(_check(
+                "diff_parseable", True, False, False,
+                "A diff was supplied but no reviewable file hunks could be "
+                "parsed from it; nothing was verified, so the gate cannot pass.",
+            ))
 
     passed = all(check["passed"] for check in checks)
     return {

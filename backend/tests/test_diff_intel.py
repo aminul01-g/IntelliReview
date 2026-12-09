@@ -115,3 +115,37 @@ def test_snapshot_lagging_diff_falls_back_to_hunk_scan():
 def test_oversized_diff_rejected():
     with pytest.raises(ValueError, match="exceeds"):
         parse_unified_diff("x" * 1_000_001)
+
+
+def test_unparseable_diff_warns_instead_of_passing():
+    # Regression for the documented wart: non-empty garbage must not report
+    # a clean pass when nothing was actually reviewed.
+    report = analyze_diff([], "not a diff at all")
+    assert report["verdict"] == "warn"
+    assert report["summary"]["unparseable"] is True
+    assert report["summary"]["emptyInput"] is False
+    assert report["summary"]["filesChanged"] == 0
+    assert any("nothing was verified" in reason for reason in report["reasons"])
+
+
+def test_empty_diff_passes_with_nothing_to_review():
+    for empty in ("", "   \n\t\n"):
+        report = analyze_diff([], empty)
+        assert report["verdict"] == "pass"
+        assert report["summary"]["emptyInput"] is True
+        assert report["summary"]["unparseable"] is False
+
+
+def test_diff_with_only_rejected_paths_warns():
+    diff = (
+        "diff --git a/../etc/passwd b/../etc/passwd\n"
+        "--- a/../etc/passwd\n"
+        "+++ b/../etc/passwd\n"
+        "@@ -1 +1 @@\n"
+        "+x = 1\n"
+    )
+    report = analyze_diff([], diff)
+    assert report["verdict"] == "warn"
+    assert report["summary"]["unparseable"] is True
+    assert report["summary"]["filesChanged"] == 0
+    assert report["skippedPaths"]

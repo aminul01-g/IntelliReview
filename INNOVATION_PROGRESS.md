@@ -58,3 +58,28 @@ All on the existing substrate (finding contract + repo graph), deterministic-fir
 
 ## Next actions
 None outstanding from the agreed roadmap top-two. Remaining documented roadmap: unparseable-diff `warn` wart, Docker image build verification wherever a daemon exists, calibrated confidence (N31), git-history ingestion (N24) → defect prediction (N23).
+
+---
+
+## Continuation mission (2026-12-09, branch `mission/intellireview-continuation`)
+
+Forked from `9c8f6bf` on `mission/intellireview-nextgen`. Implemented the
+roadmap items above (Docker builds attempted — daemon unavailable, blocker
+re-confirmed, still open):
+
+- [x] **Unparseable-diff wart fixed:** non-empty input parsing to zero hunks → `warn` (+ `summary.unparseable`), empty input → `pass` (+ `summary.emptyInput`); CI gate gained a failing `diff_parseable` check. Regression tests ×3.
+- [x] **Git-history ingestion (N24 safe slice):** paste-text `git log --numstat` machine format → deterministic churn hotspots + author concentration (`backend/repo_intel/git_history.py`, `POST /repo-intel/git-history`, UI panel). No archives anywhere. Explicitly **not** defect prediction (N23 stays deferred — no outcome labels). Live cross-check vs this repo's real history: exact match (21 commits, +27866/−1133).
+- [x] **Evidence-strength labels (honest N31 step):** categorical `strong/moderate/weak/none` by verifier method+status on every verdict (incl. cross-file). Ordinal only — **not** calibrated probability; study reports per-bucket agreement with the small-n caveat (11 checks, all agree).
+- [x] **`docs/runbook.md` rewritten to verified truth** (was Kubernetes/MongoDB fiction); README updated (badges, limitation sentence, git-history row).
+
+Tests: **160 passed** (151 + 9 new) · ruff clean · eval P=R=F1=1.0 smoke corpus
+unchanged · verifier agreement 1.0 (11) · frontend build OK, lint 0 errors/49
+warnings (baseline) · both compose files `config -q` exit 0 · Docker builds
+still unverified locally (no daemon, no passwordless sudo) — CI builds images.
+Frontend panels build-verified only (no browser in env) — disclosed in
+`docs/engineering/CONTINUATION_REPORT.md` + `evidence/continuation-2026-12-09.txt`.
+
+Remaining roadmap: Docker image build verification wherever a daemon exists ·
+calibrated confidence (needs larger labelled corpus) · defect prediction
+(needs labelled outcomes) · reviewer routing (N20, now ingestible data) ·
+Alembic migrations · in-request LLM → async.

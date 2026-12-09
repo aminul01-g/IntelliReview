@@ -1,345 +1,136 @@
 # IntelliReview Operations Runbook
 
-> **Last updated:** 2026-05-20  
-> **Maintainer:** IntelliReview Platform Team
+> Rewritten 2026-12-09 to match the verified codebase. An earlier version
+> described Kubernetes, MongoDB, a `/health/ready` endpoint, and a Redis
+> queue-status API — none of which exist in this project. If a procedure
+> below contradicts something you remember, trust this file and the code.
 
----
+## Verified topology
 
-## Table of Contents
+| Deployment | Shape | Notes |
+|---|---|---|
+| Hugging Face Spaces (root `Dockerfile`) | One container, FastAPI on `:7860` serving the built SPA from `frontend/dist` | SQLite database file; LLM runs in labelled demo mode unless a provider key is set |
+| `docker-compose.prod.yml` | Postgres 15 · Redis 7 · backend (`:8000`) · worker · nginx frontend (`:80`, SPA + `/api` proxy) | Requires `SECRET_KEY` and `DATABASE_PASSWORD` (compose refuses to start without them) |
+| `docker-compose.yml` (legacy) | Older multi-service file | Also guarded by `:?` secret checks; prefer the prod file for new deployments |
 
-1. [Redis Failure](#1-redis-failure)
-2. [LLM API Outage](#2-llm-api-outage)
-3. [Database Backup & Restore](#3-database-backup--restore)
-4. [Secret Rotation](#4-secret-rotation)
-5. [Stuck Celery Tasks](#5-stuck-celery-tasks)
-6. [General Troubleshooting](#6-general-troubleshooting)
+There is **no Kubernetes deployment, no MongoDB usage** (optional settings
+fields exist but nothing connects to Mongo), and **no Alembic migrations**:
+tables are created additively at startup with `Base.metadata.create_all`
+(`backend/api/main.py` lifespan). Schema *changes* to existing tables are
+therefore not handled automatically — back up before deploying model changes.
 
----
+## Health and metrics (what they actually tell you)
 
-## 1. Redis Failure
+- `GET /health` returns `{"status": "healthy"}`. It is a **liveness** check
+  only — it does not ping the database or Redis. A green `/health` with a
+  broken database is possible; check logs/queries before declaring readiness.
+- `GET /metrics` (Prometheus instrumentation) and `/docs` are **public by
+  default** in the current deployment. This is a documented known
+  limitation, not a feature: put the service behind a proxy that restricts
+  these paths if that matters for your deployment.
+- There is no `/health/ready` and no queue-status endpoint.
 
-> **Architecture Note:** Redis is optional for single-user / demo mode (where Celery falls back to `BackgroundTasks`). For production with multiple workers, Redis must be running and `REDIS_URL` set.
+## Startup failures
 
-### Symptoms
-- `/api/v1/queue_status/status` returns `{"status": "degraded", "redis_available": false}`
-- `/health/ready` returns `{"status": "ready", "redis": "unavailable"}`
-- Celery tasks stuck in `PENDING`; uploads queue but never process
-- Startup logs show: `⚠️ Redis is NOT reachable at <REDIS_URL>`
+**`SECRET_KEY must be at least 32 characters` / placeholder rejection.**
+By design (`backend/config/settings.py`): the app refuses to start without
+a real secret. Generate one:
+`python -c "import secrets; print(secrets.token_urlsafe(32))"` and set it
+in `.env` (never commit `.env`). Compose files additionally require
+`DATABASE_PASSWORD` (prod) and the legacy file requires
+`POSTGRES_PASSWORD`/`MONGO_PASSWORD` to be present to even interpolate.
 
-### Impact
-- **Analysis queue**: New file uploads fall back to local `BackgroundTasks` (single-threaded, no retries)
-- **Celery workers**: Idle — cannot fetch tasks
-- **Rate limiting (Redis-backed)**: May fall back to in-memory counters
+**Frontend not served (`Running in API-only mode` at `/`).** The SPA is
+only mounted when `frontend/dist` exists. Build it first:
+`cd frontend && npm ci && npm run build`, or use the Docker images, which
+build the frontend during image construction. API-only mode is a valid
+headless configuration, not an error.
 
-### Diagnosis
+**Database unavailable at startup.** The lifespan logs the failure and
+continues ("startup must continue even if the DB is unavailable"), so the
+process can look alive while every DB-backed route fails. Check for that
+log line; verify `DATABASE_URL` (SQLite default:
+`sqlite+aiosqlite:///./intellireview.db`) and, for Postgres, that
+`postgresql://` URLs are rewritten to `postgresql+asyncpg://` by
+`backend/api/database.py`.
 
-```bash
-# 1. Check Redis container health
-docker ps --filter name=redis
-docker logs intellireview_redis --tail 50
+## Database backup and restore
 
-# 2. Direct connectivity test
-redis-cli -u "$REDIS_URL" PING
+- **SQLite (Spaces/demo):** stop the service and copy the `.db` file (plus
+  any `-wal`/`-shm` sidecars). Restore by placing the file back before
+  startup; `create_all` adds any missing tables additively.
+- **Postgres (prod compose):** use `pg_dump` against the `postgres`
+  service into the `postgres_data` volume's host backup location, e.g.
+  `docker compose -f docker-compose.prod.yml exec postgres pg_dump -U postgres intellireview > backup.sql`.
+  Restore with `psql` into a fresh database. Test restores — an untested
+  backup is a hope, not a backup.
+- There is no automated backup scheduling in this repo; scheduling it is
+  an operator responsibility.
 
-# 3. Check memory usage (common cause of OOM kills)
-redis-cli -u "$REDIS_URL" INFO memory | grep used_memory_human
+## Redis and the Celery worker (current truth)
 
-# 4. Kubernetes
-kubectl get pods -l app=redis
-kubectl logs -l app=redis --tail=100
-```
+Redis is **optional**. `backend/api/celery_app.py` catches broker/init
+failures and falls back to in-process `BackgroundTasks`. Two facts worth
+knowing before debugging "stuck tasks":
 
-### Resolution
+1. The only Celery task (`process_upload_task` in `backend/api/tasks.py`)
+   is **not enqueued by any route today** — no `.delay()` callers exist.
+   The `worker` container in prod compose is therefore idle by design of
+   the current code, not wedged.
+2. Snippet review (`POST /api/v1/review/analyze` family) runs
+   **synchronously in the request path**, including LLM calls when a
+   provider key is configured. Worst-case latency is bounded by provider
+   timeouts (~90 s); there is no queue to drain and no task to revoke.
+   Slow reviews are a provider/latency issue, not a worker issue.
 
-| Scenario | Action |
+If a future change wires routes to Celery, update this section in the
+same commit.
+
+## LLM provider problems
+
+- **No key configured:** the AI layer runs in labelled demo mode
+  (`source=demo`, confidence 0). Deterministic, heuristic, repo-intel,
+  diff, and git-history results are unaffected. This is expected
+  behaviour, not an outage.
+- **Provider errors/timeouts:** AI audit failures are caught and logged;
+  deterministic findings still return. Check `LLM_PROVIDER`
+  (`groq` default, or `google`) and the corresponding `*_API_KEY`.
+- **Slow responses:** see "Redis and the Celery worker" above — the call
+  is in-request. Rate limits on AI-adjacent endpoints are enforced by
+  SlowAPI (`backend/api/limiter.py`); `429` responses are expected
+  backpressure, not faults.
+
+## Secret rotation
+
+1. Generate a new `SECRET_KEY` (command above). Note: rotating it
+   invalidates existing JWTs/API-key hashes signed with it — users must
+   sign in again.
+2. Rotate provider keys (`GROQ_API_KEY` / `GOOGLE_API_KEY`) in the
+   provider console, update `.env`/hosting secrets, restart.
+3. Update `DATABASE_PASSWORD` in both the database service environment
+   and every client (`DATABASE_URL`) — on Postgres the password lives in
+   the volume-initialised cluster, so changing it requires
+   `ALTER USER postgres PASSWORD ...` inside Postgres as well as the
+   env change; restart services afterwards.
+4. Never commit `.env`; `.dockerignore` excludes it from images.
+
+## General troubleshooting
+
+| Symptom | First checks |
 |---|---|
-| **Redis container crashed** | `docker restart intellireview_redis` or `kubectl rollout restart statefulset/redis` |
-| **OOM killed** | Increase `maxmemory` in `redis.conf`; set eviction policy: `maxmemory-policy allkeys-lru` |
-| **Network partition** | Verify both API and Redis are on the same Docker network: `docker network inspect intellireview_network` |
-| **Corrupt AOF file** | `redis-check-aof --fix /data/appendonly.aof` then restart |
-
-### Post-Recovery Verification
-
-```bash
-# Verify API can reach Redis
-curl -s http://localhost:8000/health/ready | jq .
-
-# Verify queue processing resumes
-curl -s http://localhost:8000/api/v1/queue_status/status -H "Authorization: Bearer $TOKEN" | jq .
-```
-
-### Prevention
-- Set up Redis Sentinel or Cluster for HA
-- Monitor `analysis_queue_size` Prometheus gauge; alert if > 50 for > 5 minutes
-- Ensure `REDIS_URL` env var is set consistently across all services
-
----
-
-## 2. LLM API Outage
-
-### Symptoms
-- Analysis completes but `ai_overview` issue is missing or shows fallback text
-- Logs show `429 Too Many Requests` or `503 Service Unavailable` from upstream LLM
-- `/api/v1/research/hypothesize-fix` returns 500
-- `LLMResilienceMiddleware` circuit breaker tripped (logged as WARNING)
-
-### Impact
-- **Code analysis**: Static analysis (Bandit, Pylint, custom rules) continues normally
-- **AI suggestions**: Fallback to `"Could not generate suggestion."` string
-- **AI overview**: Gracefully degraded — no AI summary injected
-- **Auto-fix patches**: Not generated
-
-### Diagnosis
-
-```bash
-# 1. Check LLM provider status pages
-# - Google AI: https://status.cloud.google.com/
-# - HuggingFace: https://status.huggingface.co/
-
-# 2. Check API key validity
-curl -s https://generativelanguage.googleapis.com/v1beta/models?key=$GOOGLE_API_KEY | head -5
-
-# 3. Check rate limit headers in recent logs
-grep -i "429\|rate.limit\|quota" logs/api.log | tail -20
-
-# 4. Check circuit breaker state
-grep -i "circuit\|resilience\|LLMResilience" logs/api.log | tail -20
-```
-
-### Resolution
-
-| Scenario | Action |
-|---|---|
-| **Rate limited (429)** | Wait for quota reset (usually 1 minute); reduce `ai_limit` in analysis route |
-| **API key expired** | Rotate key (see [Secret Rotation](#4-secret-rotation)) |
-| **Provider outage** | Switch `LLM_PROVIDER` env var: `huggingface` → `google` or vice versa |
-| **Persistent failures** | Set `HUGGINGFACE_API_KEY=""` to disable LLM; static analysis continues |
-
-### Post-Recovery
-```bash
-# Verify LLM is functional
-curl -s http://localhost:8000/api/v1/research/hypothesize-fix \
-  -X POST \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"problem_statement": "test connectivity"}' | jq .hypothesis
-```
-
-### Prevention
-- Monitor `llm_call_duration_seconds` histogram; alert if p99 > 30s
-- Monitor `celery_tasks_total{status="failure"}` counter
-- Keep a secondary LLM provider configured as fallback
-
----
-
-## 3. Database Backup & Restore
-
-### PostgreSQL (Production)
-
-#### Automated Daily Backup
-
-```bash
-#!/bin/bash
-# cron: 0 2 * * * /app/scripts/backup_db.sh
-TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-BACKUP_FILE="intellireview_backup_${TIMESTAMP}.sql.gz"
-
-pg_dump -h "$POSTGRES_HOST" -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
-  --format=custom --compress=9 \
-  -f "/backups/${BACKUP_FILE}"
-
-# Retain only last 30 days
-find /backups -name "intellireview_backup_*.sql.gz" -mtime +30 -delete
-
-echo "Backup completed: ${BACKUP_FILE}"
-```
-
-#### Manual Backup
-
-```bash
-# Docker Compose
-docker exec intellireview_postgres \
-  pg_dump -U intellireview intellireview_db > backup_$(date +%Y%m%d).sql
-
-# Kubernetes
-kubectl exec postgres-0 -- \
-  pg_dump -U intellireview intellireview_db > backup_$(date +%Y%m%d).sql
-```
-
-#### Restore
-
-```bash
-# 1. Stop the API to prevent writes
-docker stop intellireview_api intellireview_celery
-
-# 2. Restore
-docker exec -i intellireview_postgres \
-  psql -U intellireview intellireview_db < backup_20260520.sql
-
-# 3. Restart services
-docker start intellireview_api intellireview_celery
-```
-
-### SQLite (Development / HuggingFace Spaces)
-
-```bash
-# Backup
-cp sqlite.db sqlite.db.bak.$(date +%Y%m%d)
-
-# Restore
-cp sqlite.db.bak.20260520 sqlite.db
-```
-
-### MongoDB (Analysis Documents)
-
-```bash
-# Backup
-mongodump --uri="$MONGODB_URL" --db=intellireview_analysis --out=/backups/mongo_$(date +%Y%m%d)
-
-# Restore
-mongorestore --uri="$MONGODB_URL" --db=intellireview_analysis /backups/mongo_20260520/intellireview_analysis
-```
-
----
-
-## 4. Secret Rotation
-
-### Which Secrets Exist
-
-| Secret | Env Var | Where Used |
-|---|---|---|
-| JWT signing key | `SECRET_KEY` | Auth tokens, cookie signing |
-| HuggingFace API key | `HUGGINGFACE_API_KEY` | LLM inference |
-| Google API key | `GOOGLE_API_KEY` | Gemini LLM provider |
-| PostgreSQL password | `POSTGRES_PASSWORD` | Database connection |
-| MongoDB password | `MONGO_PASSWORD` | Document store |
-
-### Rotation Procedure
-
-#### 1. `SECRET_KEY` (JWT Signing Key)
-
-> ⚠️ **This invalidates ALL existing user sessions.** Coordinate with users.
-
-```bash
-# Generate a new key
-python3 -c "import secrets; print(secrets.token_urlsafe(64))"
-
-# Update in all environments
-# Docker Compose: update .env file
-# Kubernetes: update the Secret object
-kubectl create secret generic intellireview-secrets \
-  --from-literal=SECRET_KEY="<new-key>" \
-  --dry-run=client -o yaml | kubectl apply -f -
-
-# Rolling restart to pick up new key
-kubectl rollout restart deployment intellireview-api
-kubectl rollout restart deployment intellireview-celery
-```
-
-#### 2. `HUGGINGFACE_API_KEY` / `GOOGLE_API_KEY`
-
-```bash
-# 1. Generate new key from provider dashboard
-# 2. Update environment
-echo "HUGGINGFACE_API_KEY=hf_newkey..." >> .env
-
-# 3. Restart API (no user impact — LLM features degrade gracefully)
-docker restart intellireview_api
-```
-
-#### 3. `POSTGRES_PASSWORD`
-
-```bash
-# 1. Update password in PostgreSQL
-docker exec -it intellireview_postgres \
-  psql -U postgres -c "ALTER USER intellireview PASSWORD 'new_password';"
-
-# 2. Update .env / Kubernetes secrets
-# 3. Restart API + Celery
-docker restart intellireview_api intellireview_celery
-```
-
-### Post-Rotation Verification
-
-```bash
-# 1. Check auth still works
-curl -s http://localhost:8000/api/v1/auth/login \
-  -X POST -d "username=admin&password=admin" | jq .access_token
-
-# 2. Check LLM still works
-curl -s http://localhost:8000/health/ready | jq .
-
-# 3. Check DB connection
-curl -s http://localhost:8000/health | jq .
-```
-
----
-
-## 5. Stuck Celery Tasks
-
-### Symptoms
-- Queue depth (`/api/v1/queue_status/status`) keeps growing
-- `workers_online: 0` in queue status response
-- Upload status stuck in `PENDING` state
-
-### Diagnosis
-
-```bash
-# Inspect active tasks
-celery -A api.celery_app inspect active
-
-# Inspect reserved (prefetched) tasks
-celery -A api.celery_app inspect reserved
-
-# Check worker logs
-docker logs intellireview_celery --tail 100
-```
-
-### Resolution
-
-```bash
-# Restart workers
-docker restart intellireview_celery
-
-# If tasks are truly stuck and blocking the queue (DANGEROUS)
-celery -A api.celery_app purge
-
-# Revoke a specific task
-celery -A api.celery_app control revoke <task_id> --terminate
-```
-
----
-
-## 6. General Troubleshooting
-
-### Log Locations
-
-| Component | Docker | Kubernetes |
-|---|---|---|
-| API logs | `docker logs intellireview_api` | `kubectl logs -l app=api` |
-| Celery logs | `docker logs intellireview_celery` | `kubectl logs -l app=celery-worker` |
-| Structured logs | `./logs/api.log` (volume-mounted) | `/app/logs/api.log` |
-| Nginx | `docker logs intellireview_nginx` | `kubectl logs -l app=nginx` |
-
-### Key Prometheus Metrics to Monitor
-
-| Metric | Alert Threshold | Meaning |
-|---|---|---|
-| `http_requests_total{http_status="500"}` | > 10/min | Internal errors spiking |
-| `http_request_duration_seconds` p99 | > 10s | API latency degraded |
-| `analysis_queue_size` | > 50 for > 5min | Queue backup |
-| `celery_tasks_total{status="failure"}` | > 5/min | Task failures |
-| `llm_call_duration_seconds` p99 | > 30s | LLM provider slow |
-
-### SPA Asset Mismatch
-If the frontend shows a blank page with "Unexpected token <" in console:
-```bash
-# Check asset integrity
-curl -s http://localhost:8000/health/spa | jq .
-
-# Rebuild frontend
-cd dashboard && npm run build && cd ..
-
-# Restart API to pick up new assets
-docker restart intellireview_api
-```
+| App won't start, validation error naming `SECRET_KEY` | `.env` present? ≥32 chars, no placeholder fragments (`backend/config/settings.py`) |
+| `/` returns JSON "API-only mode" | `frontend/dist` missing — build frontend or use Docker |
+| Register/login 500s but `/health` green | DB unreachable (startup log line above); liveness ≠ readiness |
+| AI findings absent, demo badge shown | No provider key set — expected demo mode |
+| Review request takes ~a minute | In-request LLM call at provider timeout; not a queue backlog |
+| `429` on an endpoint | SlowAPI rate limit (auth/analysis/input limits differ per route) |
+| Diff review verdict `warn`, "nothing was verified" | Input had no parseable hunks — see `docs/engineering/CONTINUATION_REPORT.md` |
+| Compose: "required variable ... is missing" | Set the `:?`-guarded secrets named in the error |
+
+## Verified guarantees and non-guarantees
+
+This runbook claims only what was verified against the code on
+2026-12-09. Deployment image *builds* could not be executed in the
+authoring environment (no Docker daemon); `docker compose config -q`
+validates both compose files when the required secrets are set. Nothing
+here is a security certification.

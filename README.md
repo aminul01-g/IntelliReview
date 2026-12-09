@@ -23,7 +23,7 @@ license: mit
     <img src="https://img.shields.io/badge/Python-3.12-blue?logo=python" />
     <img src="https://img.shields.io/badge/FastAPI-0.111-009688?logo=fastapi" />
     <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react" />
-    <img src="https://img.shields.io/badge/Tests-151%20passed-brightgreen" />
+    <img src="https://img.shields.io/badge/Tests-160%20passed-brightgreen" />
     <img src="https://img.shields.io/badge/License-MIT-lightgrey" />
   </p>
 </div>
@@ -60,6 +60,7 @@ strongest evidence tier.
 | **Knowledge explorer** | Lexical symbol/file search over the snapshot with transparent per-hit scoring, per-file symbol outlines, and import-graph neighbours for onboarding |
 | **Test suggestions** | AST-derived skeleton tests (pytest/Jest shape) for a chosen file — copy/download only, with explicit TODOs; never applied automatically |
 | **CI gate + debt trend** | Policy gate over the deterministic metrics (risk/cycles/debt/architecture/diff findings) returning pass/fail JSON for pipelines, plus owner-scoped snapshot history with debt/risk deltas |
+| **Git-history churn** | Paste `git log --numstat` machine-format text (documented one-liner, ≤500 commits) → most-changed files (churn, commits, authors, first/last touched), author concentration, and snapshot presence when files are supplied. Text-only ingestion — no archive extraction or execution — and descriptive only: churn is **not** defect prediction |
 | **Security patterns** | Hardcoded secrets, SQL injection shapes, `eval`/dynamic code execution, weak crypto, unsafe deserialization, XXE — per-language patterns for Python, JavaScript/TypeScript, Java, C/C++ |
 | **AST tier (Python)** | `eval`/`exec`, `pickle`, `subprocess(shell=True)`, `mktemp`, `assert` — verified call shapes, not text matches |
 | **JS syntax tier** | JavaScript is parsed live (esprima); syntax errors are reported as findings. TypeScript/JSX are regex-only (documented limitation) |
@@ -181,7 +182,7 @@ docker compose -f docker-compose.prod.yml up --build
 ## Testing & evaluation
 
 ```bash
-PYTHONPATH=. .venv/bin/pytest          # 151 backend tests
+PYTHONPATH=. .venv/bin/pytest          # 160 backend tests
 .venv/bin/ruff check .                 # lint
 cd frontend && npm run build && npm run lint
 .venv/bin/python evaluation/evaluate.py  # per-tier precision/recall on the labelled corpus
@@ -204,7 +205,7 @@ benchmark); the AI tier is unevaluated without a provider key.
 ## Known limitations
 
 - TypeScript/JSX, Java and C/C++ have no live AST tier (regex heuristics only).
-- No pull-request/webhook GitHub integration yet; diff review is paste-based. Dataflow verification is intra-file for JS (line approximation) and summary-based for Python: cross-file tracing covers resolvable static calls within the snapshot only (no dynamic dispatch/alias analysis) — a `confirmed` verdict means untrusted data demonstrably reaches the sink along a traced path, not that the sink is exploitable end-to-end. An empty/unparseable diff reports `pass` with zero files changed (documented wart).
+- No pull-request/webhook GitHub integration yet; diff review is paste-based (non-empty input with no parseable hunks reports `warn` — nothing was verified — and fails the CI gate's parse check; truly empty input passes). Dataflow verification is intra-file for JS (line approximation) and summary-based for Python: cross-file tracing covers resolvable static calls within the snapshot only (no dynamic dispatch/alias analysis) — a `confirmed` verdict means untrusted data demonstrably reaches the sink along a traced path, not that the sink is exploitable end-to-end. Verdicts carry a categorical `evidence_strength` (`strong`/`moderate`/`weak`/`none`, by method) — an ordinal presentation label, explicitly **not** a calibrated probability; the labelled corpus is too small (11 checks) to estimate calibration honestly.
 - Frontend has no automated test suite (build + lint gates only); ~50 lint warnings of tracked `any`/unused-var debt.
 - Celery workers exist but no route enqueues analysis yet — LLM latency sits in the request path.
 
@@ -217,6 +218,7 @@ benchmark); the AI tier is unevaluated without a provider key.
 | [`docs/engineering/EVALUATION.md`](docs/engineering/EVALUATION.md) | Corpus, method, measured per-tier results + limits |
 | [`docs/innovation/INTELLIREVIEW_EVALUATION_REPORT.md`](docs/innovation/INTELLIREVIEW_EVALUATION_REPORT.md) | Next-gen evaluation: corrected corpus + verifier effectiveness study |
 | [`INTELLIREVIEW_INNOVATION_MASTER_REPORT.md`](INTELLIREVIEW_INNOVATION_MASTER_REPORT.md) | Next-gen mission master report (all slices, live testing, limits) |
+| [`docs/engineering/CONTINUATION_REPORT.md`](docs/engineering/CONTINUATION_REPORT.md) | Continuation mission: unparseable-diff verdict, git-history churn, evidence-strength labels, truthful runbook |
 | [`docs/research/INTELLIREVIEW_TECHNICAL_RESEARCH.md`](docs/research/INTELLIREVIEW_TECHNICAL_RESEARCH.md) | Competitor/technique research |
 | [`docs/architecture.md`](docs/architecture.md) / [`docs/security.md`](docs/security.md) | System + security model as built |
 

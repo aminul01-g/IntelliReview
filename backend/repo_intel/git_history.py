@@ -110,6 +110,71 @@ def _parse_commits(log_text: str) -> tuple[list[dict[str, Any]], list[dict[str, 
     return commits, skipped
 
 
+def suggest_reviewers(
+    log_text: str,
+    changed_paths: list[str],
+    files: list[Any] | None = None,
+) -> dict[str, Any]:
+    """Rank likely reviewers for ``changed_paths`` from pasted git history.
+
+    Ranking evidence is shown per author: commits touching the changed
+    files, and (when a snapshot is supplied) commits touching files that
+    import the changed files, listed separately rather than folded into a
+    magic score. This is a suggestion with receipts — not an assignment,
+    and it says nothing about availability or current expertise.
+    """
+    commits, _skipped = _parse_commits(log_text)
+    changed: list[str] = []
+    for raw in changed_paths:
+        try:
+            changed.append(normalize_repo_path(raw))
+        except ValueError:
+            continue
+    changed_set = set(changed)
+
+    neighbour_paths: set[str] = set()
+    if files and changed_set:
+        from .graph import build_graph
+
+        try:
+            graph = build_graph(files)
+            for path in changed_set:
+                if path in graph.nodes:
+                    neighbour_paths.update(graph.importers_of(path))
+        except ValueError:
+            neighbour_paths = set()
+
+    authors: dict[tuple[str, str], dict[str, Any]] = {}
+    for commit in commits:
+        key = (commit["authorName"], commit["authorEmail"])
+        row = authors.setdefault(key, {
+            "name": commit["authorName"], "email": commit["authorEmail"],
+            "changedFileCommits": 0, "neighbourCommits": 0, "touchedChanged": [],
+        })
+        touched_changed = sorted({f["path"] for f in commit["files"]} & changed_set)
+        if touched_changed:
+            row["changedFileCommits"] += 1
+            row["touchedChanged"] = sorted(set(row["touchedChanged"]) | set(touched_changed))
+        if neighbour_paths and {f["path"] for f in commit["files"]} & neighbour_paths:
+            row["neighbourCommits"] += 1
+
+    ranked = [r for r in authors.values() if r["changedFileCommits"] or r["neighbourCommits"]]
+    ranked.sort(key=lambda r: (-r["changedFileCommits"], -r["neighbourCommits"], r["email"], r["name"]))
+    all_touched = {f["path"] for c in commits for f in c["files"]}
+    return {
+        "changedPaths": changed,
+        "unknownChangedPaths": [p for p in changed if p not in all_touched],
+        "suggestions": ranked,
+        "notes": (
+            "Ranked by historical commits touching the changed files "
+            "(neighbour imports shown separately). A suggestion with "
+            "evidence counts — not an assignment; availability and current "
+            "ownership are not modelled."
+            if changed else "No changed paths supplied — tick files as changed in the snapshot, then re-run."
+        ),
+    }
+
+
 def analyze_git_history(
     log_text: str,
     snapshot_paths: list[str] | None = None,

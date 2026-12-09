@@ -90,6 +90,41 @@ interface GitHistoryResponse {
   concentration: { topAuthorCommitSharePercent: number; topFiveFilesChurnSharePercent: number; singleAuthorFiles: number };
   skippedPaths: { path: string; reason: string }[];
 }
+interface BriefResponse {
+  summary: { files: number; importEdges: number; cycles: number; entryPoints: number; probableOrphans: number; testFiles: number; unresolvedImportFiles: number };
+  entryPoints: { path: string; reasons: string[]; fanIn: number; publicSymbols: string[] }[];
+  modules: { name: string; files: number; paths: string[] }[];
+  hubs: { path: string; fanIn: number; fanOut: number }[];
+  cycles: string[][];
+  debtHotspots: { path: string; debtScore: number; loc: number }[];
+  testMap: { testFile: string; imports: string[] }[];
+  orphanCandidates: { path: string; evidence: string; caveat: string; lines: number }[];
+}
+interface AttackFile {
+  path: string; language: string;
+  routes: { line: number; verb: string; handler: string }[];
+  inputSources: { line: number; kind: string }[];
+  sinkTypes: Record<string, number>; parseError: string | null;
+}
+interface AttackResponse { summary: { files: number; routeHandlers: number; inputSources: number; filesWithRoutes: number; filesWithSources: number }; files: AttackFile[] }
+interface ApiChange { symbol: string; kind: string; change: string; breaking: boolean; reasons: string[]; callers: string[] }
+interface ApiSurfaceResponse {
+  path: string; parseErrors: { before: string | null; after: string | null };
+  summary: { beforeSymbols: number; afterSymbols: number; breakingChanges: number; nonBreakingChanges: number; callersInSnapshot: number };
+  changes: ApiChange[]; notes: string;
+}
+interface ReviewerResponse {
+  changedPaths: string[]; unknownChangedPaths: string[];
+  suggestions: { name: string; email: string; changedFileCommits: number; neighbourCommits: number; touchedChanged: string[] }[];
+  notes: string;
+}
+interface ManifestResponse {
+  manifest: string; scope: string; notes: string;
+  summary: { dependencies: number; bySpecifierClass: Record<string, number>; findings: number };
+  entries: { name: string; specifierClass: string; specifier?: string }[];
+  findings: { line: number; kind: string; message: string }[];
+}
+interface ChangelogResponse { unparseable: boolean; emptyInput: boolean; markdown: string; notes: string }
 
 const SAMPLE_DIFF = `diff --git a/app/core/config.py b/app/core/config.py
 --- a/app/core/config.py
@@ -107,6 +142,20 @@ const SAMPLE_GIT_LOG = [
   '4\t1\tapp/services/matcher.py',
   '2\t0\tapp/ml.py',
 ].join('\n');
+
+const SAMPLE_API_BEFORE = `def greet(name, greeting='hi'):
+    return greeting + name
+
+
+def legacy(x):
+    return x`;
+
+const SAMPLE_API_AFTER = `def greet(name, greeting='hi', punct='!'):
+    return greeting + name + punct
+
+
+def fresh():
+    return 0`;
 
 const verdictStyles: Record<string, string> = {
   block: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-900',
@@ -147,6 +196,17 @@ const RepoIntelligence: React.FC = () => {
   const [diffResult, setDiffResult] = useState<DiffResponse | null>(null);
   const [gitLogText, setGitLogText] = useState('');
   const [gitHistoryResult, setGitHistoryResult] = useState<GitHistoryResponse | null>(null);
+  const [briefResult, setBriefResult] = useState<BriefResponse | null>(null);
+  const [attackResult, setAttackResult] = useState<AttackResponse | null>(null);
+  const [apiPath, setApiPath] = useState('app/api.py');
+  const [apiBefore, setApiBefore] = useState('');
+  const [apiAfter, setApiAfter] = useState('');
+  const [apiResult, setApiResult] = useState<ApiSurfaceResponse | null>(null);
+  const [reviewersResult, setReviewersResult] = useState<ReviewerResponse | null>(null);
+  const [manifestName, setManifestName] = useState('requirements.txt');
+  const [manifestText, setManifestText] = useState('');
+  const [manifestResult, setManifestResult] = useState<ManifestResponse | null>(null);
+  const [changelogResult, setChangelogResult] = useState<ChangelogResponse | null>(null);
   const [xfilePath, setXfilePath] = useState('');
   const [xfileFindings, setXfileFindings] = useState<XfileFinding[] | null>(null);
   const [suggestPath, setSuggestPath] = useState('');
@@ -194,6 +254,36 @@ const RepoIntelligence: React.FC = () => {
   const runGitHistory = () => { void sectionCall('git-history', async () => {
     const { data } = await api.post<GitHistoryResponse>('/repo-intel/git-history', { files, log: gitLogText });
     setGitHistoryResult(data);
+  }); };
+
+  const runBrief = () => { void sectionCall('brief', async () => {
+    const { data } = await api.post<BriefResponse>('/repo-intel/onboarding-brief', { files });
+    setBriefResult(data);
+  }); };
+
+  const runAttack = () => { void sectionCall('attack', async () => {
+    const { data } = await api.post<AttackResponse>('/repo-intel/attack-surface', { files });
+    setAttackResult(data);
+  }); };
+
+  const runApiSurface = () => { void sectionCall('api-surface', async () => {
+    const { data } = await api.post<ApiSurfaceResponse>('/repo-intel/api-surface', { path: apiPath, before: apiBefore, after: apiAfter, files });
+    setApiResult(data);
+  }); };
+
+  const runReviewers = () => { void sectionCall('reviewers', async () => {
+    const { data } = await api.post<ReviewerResponse>('/repo-intel/reviewer-suggestions', { log: gitLogText, changed_paths: changed, files });
+    setReviewersResult(data);
+  }); };
+
+  const runManifest = () => { void sectionCall('manifest', async () => {
+    const { data } = await api.post<ManifestResponse>('/repo-intel/manifest', { filename: manifestName, content: manifestText });
+    setManifestResult(data);
+  }); };
+
+  const runChangelog = () => { void sectionCall('changelog', async () => {
+    const { data } = await api.post<ChangelogResponse>('/repo-intel/changelog', { diff: diffText });
+    setChangelogResult(data);
   }); };
 
   const runXfile = () => { void sectionCall('xfile', async () => {
@@ -562,10 +652,22 @@ const RepoIntelligence: React.FC = () => {
         <textarea value={diffText} onChange={(e) => setDiffText(e.target.value)} rows={7}
           placeholder="diff --git a/app/core/config.py b/app/core/config.py&#10;--- a/app/core/config.py&#10;+++ b/app/core/config.py&#10;@@ -1 +1,2 @@&#10; ..."
           className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-xs font-mono" />
-        <button onClick={runDiffReview} disabled={!diffText.trim() || sectionBusy === 'diff'}
-          className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
-          {sectionBusy === 'diff' ? <Loader2 size={15} className="animate-spin" /> : <GitPullRequest size={15} />} Review diff
-        </button>
+        <div className="flex gap-2 flex-wrap">
+          <button onClick={runDiffReview} disabled={!diffText.trim() || sectionBusy === 'diff'}
+            className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+            {sectionBusy === 'diff' ? <Loader2 size={15} className="animate-spin" /> : <GitPullRequest size={15} />} Review diff
+          </button>
+          <button onClick={runChangelog} disabled={!diffText.trim() || sectionBusy === 'changelog'}
+            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm flex items-center gap-2 disabled:opacity-50 hover:bg-slate-100 dark:hover:bg-slate-800">
+            {sectionBusy === 'changelog' ? <Loader2 size={15} className="animate-spin" /> : <GitPullRequest size={15} />} Draft changelog from this diff
+          </button>
+        </div>
+        {changelogResult && (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-slate-500">Changelog draft (template-only, traceable to hunks — review before publishing)</p>
+            <pre className="max-h-56 overflow-auto rounded-lg bg-slate-50 dark:bg-slate-800/60 text-[11px] p-3 whitespace-pre">{changelogResult.markdown}</pre>
+          </div>
+        )}
         {diffResult && (
           <div className="space-y-2">
             <span className={`inline-block px-2.5 py-1 rounded-md border text-xs font-bold uppercase ${verdictStyles[diffResult.verdict]}`}>
@@ -612,10 +714,31 @@ const RepoIntelligence: React.FC = () => {
         <textarea value={gitLogText} onChange={(e) => setGitLogText(e.target.value)} rows={6}
           placeholder="COMMIT&#9;<sha>&#9;<author>&#9;<email>&#9;<date>&#9;<subject>&#10;12&#9;3&#9;app/example.py"
           className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-xs font-mono" />
-        <button onClick={runGitHistory} disabled={!gitLogText.trim() || sectionBusy === 'git-history'}
-          className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
-          {sectionBusy === 'git-history' ? <Loader2 size={15} className="animate-spin" /> : <History size={15} />} Analyse git log
-        </button>
+        <div className="flex gap-2 flex-wrap">
+          <button onClick={runGitHistory} disabled={!gitLogText.trim() || sectionBusy === 'git-history'}
+            className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+            {sectionBusy === 'git-history' ? <Loader2 size={15} className="animate-spin" /> : <History size={15} />} Analyse git log
+          </button>
+          <button onClick={runReviewers} disabled={!gitLogText.trim() || sectionBusy === 'reviewers'}
+            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm flex items-center gap-2 disabled:opacity-50 hover:bg-slate-100 dark:hover:bg-slate-800">
+            {sectionBusy === 'reviewers' ? <Loader2 size={15} className="animate-spin" /> : <GitBranch size={15} />} Suggest reviewers for ticked changed files
+          </button>
+        </div>
+        {reviewersResult && (
+          <div className="space-y-1.5 text-sm">
+            {reviewersResult.suggestions.length === 0 ? (
+              <p className="text-slate-500 dark:text-slate-400">{reviewersResult.notes}</p>
+            ) : (
+              reviewersResult.suggestions.map((s) => (
+                <p key={`${s.email}:${s.name}`} className="text-slate-600 dark:text-slate-300">
+                  <span className="font-semibold">{s.name}</span> &lt;{s.email}&gt; — {s.changedFileCommits} commit(s) on changed files
+                  {s.neighbourCommits > 0 ? `, ${s.neighbourCommits} on importing neighbours` : ''} ({s.touchedChanged.join(', ')})
+                </p>
+              ))
+            )}
+            <p className="text-xs text-slate-400">Suggestion with evidence counts, not an assignment.</p>
+          </div>
+        )}
         {gitHistoryResult && (
           <div className="space-y-3">
             <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -718,6 +841,184 @@ const RepoIntelligence: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* Onboarding brief + probable orphans */}
+      <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="font-semibold flex items-center gap-2"><FolderGit2 size={17} /> Onboarding brief</h2>
+          <button onClick={runBrief} disabled={!files.length || sectionBusy === 'brief'}
+            className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+            {sectionBusy === 'brief' ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} />} Generate brief from snapshot
+          </button>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Entry points, module map, hubs, cycles, debt hotspots and test coverage — every line from import-graph
+          facts. Probable orphans are zero-importer files that are not entry points, tests or package inits;
+          they may still be scripts or framework-discovered modules.
+        </p>
+        {briefResult && (
+          <div className="space-y-3 text-sm">
+            <p className="text-slate-600 dark:text-slate-300">
+              {briefResult.summary.files} files · {briefResult.summary.importEdges} import edges ·{' '}
+              {briefResult.summary.cycles} cycle(s) · {briefResult.summary.entryPoints} entry point(s) ·{' '}
+              {briefResult.summary.probableOrphans} probable orphan(s) · {briefResult.summary.testFiles} test file(s)
+            </p>
+            {briefResult.entryPoints.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-slate-500 mb-1">Start here (entry points)</p>
+                {briefResult.entryPoints.map((e) => (
+                  <p key={e.path} className="text-xs text-slate-600 dark:text-slate-300">
+                    <span className="font-mono">{e.path}</span> — {e.reasons.join('; ')}
+                    {e.publicSymbols.length > 0 ? ` · ${e.publicSymbols.join(', ')}` : ''}
+                  </p>
+                ))}
+              </div>
+            )}
+            {briefResult.orphanCandidates.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-slate-500 mb-1">Probable orphans (verify before deleting)</p>
+                {briefResult.orphanCandidates.map((o) => (
+                  <p key={o.path} className="text-xs text-amber-600 dark:text-amber-400">
+                    <span className="font-mono">{o.path}</span> — {o.evidence}
+                  </p>
+                ))}
+              </div>
+            )}
+            {briefResult.cycles.length > 0 && (
+              <p className="text-xs text-rose-600 dark:text-rose-400">Cycles: {briefResult.cycles.map((c) => c.join(' → ')).join(' · ')}</p>
+            )}
+            {briefResult.hubs.length > 0 && (
+              <p className="text-xs text-slate-500">Most-imported: {briefResult.hubs.slice(0, 5).map((h) => `${h.path} (fan-in ${h.fanIn})`).join(', ')}</p>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Attack surface */}
+      <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="font-semibold flex items-center gap-2"><ShieldAlert size={17} /> Attack surface</h2>
+          <button onClick={runAttack} disabled={!files.length || sectionBusy === 'attack'}
+            className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+            {sectionBusy === 'attack' ? <Loader2 size={15} className="animate-spin" /> : <ShieldAlert size={15} />} Map entry points
+          </button>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Route handlers, untrusted-input reads and scanner sink types per file (heuristic markers with lines —
+          presence proves registration/read, not reachability).
+        </p>
+        {attackResult && (
+          <div className="space-y-2 text-sm">
+            <p className="text-slate-600 dark:text-slate-300">
+              {attackResult.summary.routeHandlers} route handler(s) · {attackResult.summary.inputSources} input source read(s) across{' '}
+              {attackResult.summary.files} file(s)
+            </p>
+            {attackResult.files.filter((f) => f.routes.length > 0 || f.inputSources.length > 0).map((f) => (
+              <div key={f.path} className="rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
+                <p className="font-mono text-xs">{f.path}</p>
+                {f.routes.map((r, idx) => (
+                  <p key={idx} className="text-xs text-slate-600 dark:text-slate-300">{r.verb.toUpperCase()} · line {r.line}: {r.handler}</p>
+                ))}
+                {f.inputSources.map((s, idx) => (
+                  <p key={idx} className="text-xs text-slate-500">input: {s.kind} (line {s.line})</p>
+                ))}
+                {Object.keys(f.sinkTypes).length > 0 && (
+                  <p className="text-xs text-rose-500">sinks: {Object.entries(f.sinkTypes).map(([cwe, n]) => `${cwe} ×${n}`).join(', ')}</p>
+                )}
+              </div>
+            ))}
+            {attackResult.summary.routeHandlers === 0 && attackResult.summary.inputSources === 0 && (
+              <p className="text-slate-500 dark:text-slate-400">No route handlers or entry input reads found in this snapshot.</p>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {/* API surface */}
+        <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <h2 className="font-semibold flex items-center gap-2"><GitBranch size={17} /> API surface changes</h2>
+            <button onClick={() => { setApiBefore(SAMPLE_API_BEFORE); setApiAfter(SAMPLE_API_AFTER); }}
+              className="px-3 py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+              Load sample
+            </button>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Paste a Python module before/after. Public signature breaks are flagged with reasons; snapshot
+            importers are listed as callers. Python only.
+          </p>
+          <input value={apiPath} onChange={(e) => setApiPath(e.target.value)} placeholder="Module path, e.g. app/api.py"
+            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-1.5 text-sm font-mono" />
+          <div className="grid md:grid-cols-2 gap-3">
+            <textarea value={apiBefore} onChange={(e) => setApiBefore(e.target.value)} rows={6} placeholder="Before…"
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-xs font-mono" />
+            <textarea value={apiAfter} onChange={(e) => setApiAfter(e.target.value)} rows={6} placeholder="After…"
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-xs font-mono" />
+          </div>
+          <button onClick={runApiSurface} disabled={!apiAfter.trim() || sectionBusy === 'api-surface'}
+            className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+            {sectionBusy === 'api-surface' ? <Loader2 size={15} className="animate-spin" /> : <GitBranch size={15} />} Compare API surface
+          </button>
+          {apiResult && (
+            <div className="space-y-1.5 text-sm">
+              <p className="text-slate-600 dark:text-slate-300">
+                {apiResult.summary.breakingChanges} breaking · {apiResult.summary.nonBreakingChanges} non-breaking change(s)
+                {apiResult.parseErrors.before || apiResult.parseErrors.after
+                  ? ` · parse errors: ${apiResult.parseErrors.before ?? ''} ${apiResult.parseErrors.after ?? ''}`
+                  : ''}
+              </p>
+              {apiResult.changes.length === 0 && (
+                <p className="text-slate-500 dark:text-slate-400">No public API changes detected between these versions.</p>
+              )}
+              {apiResult.changes.map((c) => (
+                <p key={c.symbol} className="text-xs text-slate-600 dark:text-slate-300">
+                  <span className={`font-bold uppercase ${c.breaking ? 'text-rose-500' : 'text-emerald-500'}`}>{c.breaking ? 'breaking' : 'non-breaking'}</span>{' '}
+                  <span className="font-mono">{c.symbol}</span> ({c.change}) — {c.reasons.join('; ')}
+                  {c.callers.length > 0 ? ` · callers: ${c.callers.join(', ')}` : ''}
+                </p>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Manifest hygiene */}
+        <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
+          <h2 className="font-semibold flex items-center gap-2"><Layers size={17} /> Dependency manifest hygiene</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Paste a manifest to classify pinning (pinned / range / unpinned / VCS-URL) and spot duplicates.
+            Hygiene only — no vulnerability database is consulted.
+          </p>
+          <div className="flex gap-2">
+            <select value={manifestName} onChange={(e) => setManifestName(e.target.value)}
+              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-sm">
+              <option value="requirements.txt">requirements.txt</option>
+              <option value="package.json">package.json</option>
+            </select>
+            <button onClick={runManifest} disabled={!manifestText.trim() || sectionBusy === 'manifest'}
+              className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+              {sectionBusy === 'manifest' ? <Loader2 size={15} className="animate-spin" /> : <ShieldCheck size={15} />} Analyse manifest
+            </button>
+          </div>
+          <textarea value={manifestText} onChange={(e) => setManifestText(e.target.value)} rows={6}
+            placeholder={manifestName === 'package.json' ? '{"dependencies": {"react": "^18.2.0"}}' : 'flask==3.0.0'}
+            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-xs font-mono" />
+          {manifestResult && (
+            <div className="space-y-1.5 text-sm">
+              <p className="text-slate-600 dark:text-slate-300">
+                {manifestResult.summary.dependencies} dependencies — {Object.entries(manifestResult.summary.bySpecifierClass).map(([k, v]) => `${k}: ${v}`).join(' · ')}
+              </p>
+              {manifestResult.findings.map((finding, idx) => (
+                <p key={idx} className="text-xs text-amber-600 dark:text-amber-400">{finding.kind}: {finding.message}</p>
+              ))}
+              {manifestResult.findings.length === 0 && (
+                <p className="text-sm text-slate-500 dark:text-slate-400">No hygiene findings (duplicates/editables) in this manifest.</p>
+              )}
+              <p className="text-xs text-slate-400">{manifestResult.notes}</p>
+            </div>
+          )}
+        </section>
+      </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Test suggestions */}

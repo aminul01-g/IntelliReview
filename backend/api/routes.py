@@ -48,7 +48,9 @@ from backend.api.schemas import (
     AnalysisResponse,
     ApiKeyCreate,
     ApiKeyResponse,
+    ApiSurfaceRequest,
     AutoFix,
+    ChangelogRequest,
     CrossfileVerifyRequest,
     CustomRuleCreate,
     CustomRuleResponse,
@@ -58,6 +60,7 @@ from backend.api.schemas import (
     HypothesizeFixRequest,
     HypothesizeFixResponse,
     Issue,
+    ManifestRequest,
     PasswordChange,
     ProjectCreate,
     ProjectResponse,
@@ -66,7 +69,9 @@ from backend.api.schemas import (
     RepoAnalyzeResponse,
     RepoDiffReviewRequest,
     RepoExploreRequest,
+    RepoFilesRequest,
     RepoSnapshotCreate,
+    ReviewerSuggestionsRequest,
     TestSuggestionsRequest,
     Token,
     UserCreate,
@@ -81,11 +86,16 @@ from backend.ml_models.agents.parallel_agents import MultiAgentOrchestrator
 from backend.ml_models.generators.suggestion_generator import SuggestionGenerator
 from backend.ml_models.pattern_learner import PatternLearner
 from backend.repo_intel import SourceFile, analyze_repository
+from backend.repo_intel.api_surface import compare_api_surface
+from backend.repo_intel.attack_surface import analyze_attack_surface
+from backend.repo_intel.changelog import draft_changelog
 from backend.repo_intel.crossfile_taint import verify_crossfile_findings
 from backend.repo_intel.diff_intel import analyze_diff
 from backend.repo_intel.explorer import explore_repository
 from backend.repo_intel.gate import evaluate_gate
-from backend.repo_intel.git_history import analyze_git_history
+from backend.repo_intel.git_history import analyze_git_history, suggest_reviewers
+from backend.repo_intel.manifests import analyze_manifest
+from backend.repo_intel.onboarding import analyze_onboarding
 from backend.repo_intel.test_suggest import suggest_tests
 
 logger = logging.getLogger(__name__)
@@ -1060,6 +1070,68 @@ async def repo_git_history(request: Request, data: GitHistoryRequest, current_us
     try:
         snapshot_paths = [item.path for item in data.files] if data.files else None
         return analyze_git_history(data.log, snapshot_paths)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/repo-intel/onboarding-brief")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def repo_onboarding_brief(request: Request, data: RepoFilesRequest, current_user: User = Depends(get_current_user)):
+    """Deterministic onboarding brief + probable-orphan classification."""
+    try:
+        return analyze_onboarding(_repo_files(data.files))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/repo-intel/attack-surface")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def repo_attack_surface(request: Request, data: RepoFilesRequest, current_user: User = Depends(get_current_user)):
+    """Entry-point/input-source/sink marker map over a snapshot (heuristic)."""
+    try:
+        return analyze_attack_surface(_repo_files(data.files))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/repo-intel/api-surface")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def repo_api_surface(request: Request, data: ApiSurfaceRequest, current_user: User = Depends(get_current_user)):
+    """Public Python API diff between two module versions, with callers."""
+    try:
+        files = _repo_files(data.files) if data.files else None
+        return compare_api_surface(data.path, data.before, data.after, files)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/repo-intel/reviewer-suggestions")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def repo_reviewer_suggestions(request: Request, data: ReviewerSuggestionsRequest, current_user: User = Depends(get_current_user)):
+    """Rank likely reviewers from pasted git history (suggestion, with counts)."""
+    try:
+        files = _repo_files(data.files) if data.files else None
+        return suggest_reviewers(data.log, data.changed_paths, files)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/repo-intel/manifest")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def repo_manifest_hygiene(request: Request, data: ManifestRequest, current_user: User = Depends(get_current_user)):
+    """Dependency specifier hygiene for requirements.txt / package.json (not CVE)."""
+    try:
+        return analyze_manifest(data.filename, data.content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/repo-intel/changelog")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def repo_changelog_draft(request: Request, data: ChangelogRequest, current_user: User = Depends(get_current_user)):
+    """Template-only changelog draft traceable to diff hunks (review required)."""
+    try:
+        return draft_changelog(data.diff)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

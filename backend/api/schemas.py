@@ -278,6 +278,32 @@ class GitHistoryRequest(BaseModel):
     files: list[RepoFile] = Field(default_factory=list, max_length=60)
 
 
+class RepoFilesRequest(BaseModel):
+    files: list[RepoFile] = Field(..., min_length=1, max_length=60)
+
+
+class ApiSurfaceRequest(BaseModel):
+    path: str = Field(..., min_length=1, max_length=300)
+    before: str = Field(..., max_length=400_000)
+    after: str = Field(..., max_length=400_000)
+    files: list[RepoFile] = Field(default_factory=list, max_length=60)
+
+
+class ReviewerSuggestionsRequest(BaseModel):
+    log: str = Field(..., min_length=1, max_length=1_000_000)
+    changed_paths: list[str] = Field(default_factory=list, max_length=200)
+    files: list[RepoFile] = Field(default_factory=list, max_length=60)
+
+
+class ManifestRequest(BaseModel):
+    filename: str = Field(..., min_length=1, max_length=300)
+    content: str = Field(..., min_length=1, max_length=100_000)
+
+
+class ChangelogRequest(BaseModel):
+    diff: str = Field(..., max_length=1_000_000)
+
+
 class RepoSnapshotCreate(BaseModel):
     files: list[RepoFile] = Field(..., min_length=1, max_length=60)
     changed_paths: list[str] = Field(default_factory=list, max_length=200)

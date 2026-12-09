@@ -130,7 +130,7 @@ const RulesStudio: React.FC = () => {
       });
     } catch (err: any) {
       setMessage({
-        text: 'Failed to save rule. Verify project write permissions.',
+        text: err.response?.data?.detail || 'Failed to save rule. Verify project write permissions.',
         type: 'error'
       });
     }

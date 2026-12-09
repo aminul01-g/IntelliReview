@@ -15,6 +15,39 @@ MAX_PATTERN_LENGTH = 1000
 RULE_TIME_BUDGET_SECONDS = 2.0
 
 
+def validate_rules_yaml(rules_yaml: str) -> list[str]:
+    """Human-readable problems with a rule definition (empty list = valid).
+
+    Shared by the interactive Rules Studio evaluate endpoint and the
+    custom-rule creation endpoint. The analysis pipeline deliberately does
+    NOT use this (bad stored rules are ignored there so one broken rule
+    cannot break scans) — but a user explicitly saving/evaluating a rule
+    must be told it is broken instead of being shown a false success.
+    """
+    engine = CustomRuleEngine(rules_yaml=rules_yaml)
+    if engine.parse_error:
+        return [f"Invalid rule YAML: {engine.parse_error}"]
+    if not engine.rules or not all(isinstance(rule, dict) for rule in engine.rules):
+        return ["No valid rules found in the YAML definition (expected a rule mapping or list of rule mappings)."]
+    valid_severities = {"critical", "high", "medium", "low", "info"}
+    problems: list[str] = []
+    for rule in engine.rules:
+        label = f"rule '{rule.get('name', 'custom-rule')}'"
+        severity = str(rule.get("severity", "medium")).lower()
+        if severity not in valid_severities:
+            problems.append(f"{label}: invalid severity '{severity}'")
+        patterns = CustomRuleEngine._normalise_patterns(rule)
+        if not patterns:
+            problems.append(f"{label}: no pattern defined")
+        for pattern_def in patterns:
+            if pattern_def.get("type") == "regex":
+                try:
+                    regex.compile(pattern_def.get("value", ""))
+                except (regex.error, TypeError):
+                    problems.append(f"{label}: invalid regex pattern")
+    return problems
+
+
 class CustomRuleEngine:
     """Compiles and executes custom YAML defined quality and security rules against code."""
 

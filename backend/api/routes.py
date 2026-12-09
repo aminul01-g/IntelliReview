@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-import regex
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +20,7 @@ from backend.analyzer.detectors.scanners import (
 from backend.analyzer.detectors.verification import verify_findings
 from backend.analyzer.feedback.finding_history import annotate_repeats
 from backend.analyzer.feedback.severity_orchestrator import SeverityOrchestrator
-from backend.analyzer.rules.custom_rules import CustomRuleEngine
+from backend.analyzer.rules.custom_rules import CustomRuleEngine, validate_rules_yaml
 from backend.api import llm_service
 from backend.api.auth import (
     create_access_token,
@@ -434,6 +433,12 @@ async def create_project_custom_rule(project_id: int, data: CustomRuleCreate, cu
     if not p_res.scalar_one_or_none():
          raise HTTPException(status_code=404, detail="Project not found")
 
+    # Reject broken definitions at save time: a rule that cannot parse
+    # would otherwise be stored and silently never fire in analyses.
+    problems = validate_rules_yaml(data.definition_yaml)
+    if problems:
+        raise HTTPException(status_code=400, detail="Invalid rule definition: " + "; ".join(problems))
+
     rule = CustomRule(
         project_id=project_id,
         name=data.name,
@@ -772,32 +777,14 @@ async def evaluate_studio_rule(
     if len(yaml_def.encode("utf-8")) > 64 * 1024:
         raise HTTPException(status_code=400, detail="Rule definition is too large")
 
-    engine = CustomRuleEngine(rules_yaml=yaml_def)
     # The engine is deliberately tolerant (a bad stored rule must not break
     # analysis), but the interactive Studio must not report a false clean
     # "0 violations" for YAML that never parsed. Surface problems as 400 —
     # the frontend already renders detail as an error message.
-    if engine.parse_error:
-        raise HTTPException(status_code=400, detail=f"Invalid rule YAML: {engine.parse_error}")
-    if not engine.rules or not all(isinstance(rule, dict) for rule in engine.rules):
-        raise HTTPException(status_code=400, detail="No valid rules found in the YAML definition (expected a rule mapping or list of rule mappings).")
-    _VALID_SEVERITIES = {"critical", "high", "medium", "low", "info"}
-    problems: list[str] = []
-    for rule in engine.rules:
-        severity = str(rule.get("severity", "medium")).lower()
-        if severity not in _VALID_SEVERITIES:
-            problems.append(f"rule '{rule.get('name', 'custom-rule')}': invalid severity '{severity}'")
-        patterns = CustomRuleEngine._normalise_patterns(rule)
-        if not patterns:
-            problems.append(f"rule '{rule.get('name', 'custom-rule')}': no pattern defined")
-        for pattern_def in patterns:
-            if pattern_def.get("type") == "regex":
-                try:
-                    regex.compile(pattern_def.get("value", ""))
-                except (regex.error, TypeError):
-                    problems.append(f"rule '{rule.get('name', 'custom-rule')}': invalid regex pattern")
+    problems = validate_rules_yaml(yaml_def)
     if problems:
         raise HTTPException(status_code=400, detail="Invalid rule definition: " + "; ".join(problems))
+    engine = CustomRuleEngine(rules_yaml=yaml_def)
     findings = await asyncio.to_thread(engine.evaluate, code, "test_file", language)
 
     # Return matching lines

@@ -54,3 +54,27 @@ def test_valid_rule_still_evaluates(client):
     )
     assert response.status_code == 200
     assert len(response.json()["findings"]) == 1
+
+
+def test_create_rule_rejects_invalid_yaml(client):
+    headers = _auth(_register(client, "rules-create@example.com"))
+    project = client.post(
+        f"{API_PREFIX}/projects",
+        json={"name": "P1", "repository_url": "https://github.com/x/y", "description": "d"},
+        headers=headers,
+    )
+    assert project.status_code in (200, 201), project.text
+    project_id = project.json()["id"]
+    bad = client.post(
+        f"{API_PREFIX}/projects/{project_id}/custom-rules",
+        json={"name": "broken", "definition_yaml": 'name: [unclosed\nseverity: bogus\npattern: "("\n'},
+        headers=headers,
+    )
+    assert bad.status_code == 400
+    assert "Invalid rule" in bad.json()["detail"]
+    good = client.post(
+        f"{API_PREFIX}/projects/{project_id}/custom-rules",
+        json={"name": "ok", "definition_yaml": 'name: ok\nseverity: high\npattern: "eval"\nmessage: "m"\n'},
+        headers=headers,
+    )
+    assert good.status_code in (200, 201), good.text

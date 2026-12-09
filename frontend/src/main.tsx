@@ -74,7 +74,7 @@ const NavigationSidebar: React.FC<{ isOpen: boolean; onClose: () => void }> = ({
     { path: '/review', label: 'Review Workspace', icon: ShieldCheck },
     { path: '/repo-intel', label: 'Repo Intelligence', icon: Layers },
     { path: '/rules-studio', label: 'Rules Studio', icon: Terminal },
-    { path: '/metrics', label: 'Metrics', icon: BarChart3 },
+    { path: '/metrics-dashboard', label: 'Metrics', icon: BarChart3 },
     { path: '/research', label: 'Research', icon: SlidersHorizontal },
     { path: '/history', label: 'Scan History', icon: History },
     { path: '/profile', label: 'Account & CLI', icon: User },
@@ -206,7 +206,8 @@ const App: React.FC = () => {
                       <Route path="/review" element={<ReviewEngine />} />
                       <Route path="/repo-intel" element={<RepoIntelligence />} />
                       <Route path="/rules-studio" element={<RulesStudio />} />
-                      <Route path="/metrics" element={<MetricsDashboard />} />
+                      <Route path="/metrics-dashboard" element={<MetricsDashboard />} />
+                      <Route path="/metrics" element={<Navigate to="/metrics-dashboard" replace />} />
                       <Route path="/research" element={<ResearchDashboard />} />
                       <Route path="/history" element={<ScanHistory />} />
                       <Route path="/profile" element={<Profile />} />

@@ -141,7 +141,7 @@ def test_project_custom_rules_can_be_created_and_listed(client):
 
     custom_rule_payload = {
         "name": "No Print Statements",
-        "definition_yaml": "rules:\n  - id: no_print\n    description: Avoid print statements in production code\n",
+        "definition_yaml": "rules:\n  - id: no_print\n    pattern: \"print\"\n    description: Avoid print statements in production code\n",
     }
     create_rule_response = client.post(
         f"{API_PREFIX}/projects/{project_id}/custom-rules",
@@ -218,7 +218,7 @@ def test_rules_studio_and_research_endpoints(client):
         f"{API_PREFIX}/rules-studio/evaluate",
         headers=auth_header(token),
         json={
-            "yaml_definition": "rules:\n  - id: no_print\n    description: Avoid print statements in production code\n",
+            "yaml_definition": "rules:\n  - id: no_print\n    pattern: \"print\"\n    description: Avoid print statements in production code\n",
             "code": "print('hello world')",
             "language": "python",
         },

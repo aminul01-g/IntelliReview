@@ -33,12 +33,18 @@ class Settings(BaseSettings):
     def _reject_placeholder_secret(cls, value: str) -> str:
         if not value or len(value) < 32:
             raise ValueError("SECRET_KEY must be at least 32 characters")
-        if value in {
-            "your-super-secret-key-change-in-production-12345",
-            "your-super-secret-key-change-in-production",
+        lowered = value.lower()
+        forbidden_fragments = (
+            "change-in-production",
             "change-me",
-            "secret",
-        }:
+            "insecure",
+            "placeholder",
+            "your-secret",
+            "your-super-secret",
+        )
+        if any(fragment in lowered for fragment in forbidden_fragments):
+            raise ValueError("SECRET_KEY must not be a placeholder value")
+        if lowered in {"secret", "default", "password"}:
             raise ValueError("SECRET_KEY must not be a placeholder value")
         return value
 
@@ -53,7 +59,7 @@ class Settings(BaseSettings):
 
     # Groq AI
     GROQ_API_KEY: str | None = None
-    GROQ_MODEL_NAME: str = "llama-3.3-70b-versatile"
+    GROQ_MODEL_NAME: str = "openai/gpt-oss-120b"
 
     # Hugging Face
     HUGGINGFACE_API_KEY: str | None = None
@@ -78,6 +84,9 @@ class Settings(BaseSettings):
 
     # LLM Provider
     LLM_PROVIDER: str = "groq"  # Default to Groq
+    # Optional dedicated encryption secret for user-stored LLM API keys.
+    # Falls back to SECRET_KEY when unset (see backend/api/llm_crypto.py).
+    LLM_CONFIG_ENCRYPTION_KEY: str | None = None
     HUGGINGFACE_PATTERN_MODEL: str = "Qwen/Qwen2.5-Coder-7B-Instruct"
 
     # CORS Whitelist

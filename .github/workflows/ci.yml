@@ -98,7 +98,20 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Build Root Image (HF Spaces)
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile
+          push: false
+          tags: intellireview-root:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
       - name: Verify Docker Compose Config
+        env:
+          SECRET_KEY: ci-placeholder-secret-not-for-production-32chars
+          DATABASE_PASSWORD: ci-placeholder-db-password
         run: docker compose -f docker-compose.prod.yml config -q
 
   deploy-staging:

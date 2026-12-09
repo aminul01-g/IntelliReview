@@ -130,7 +130,7 @@ const RulesStudio: React.FC = () => {
       });
     } catch (err: any) {
       setMessage({
-        text: 'Failed to save rule. Verify project write permissions.',
+        text: err.response?.data?.detail || 'Failed to save rule. Verify project write permissions.',
         type: 'error'
       });
     }
@@ -145,7 +145,7 @@ const RulesStudio: React.FC = () => {
             Custom Rules Studio
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Author high-performance AST regex custom rules and evaluate matching results in real time.
+            Author regex-based custom rules and evaluate matching results in real time.
           </p>
         </div>
 
@@ -162,7 +162,7 @@ const RulesStudio: React.FC = () => {
           <button
             onClick={handleSaveToProject}
             disabled={!selectedProjectId}
-            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900 text-sm font-semibold transition-all text-slate-650 dark:text-slate-350 disabled:opacity-40"
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900 text-sm font-semibold transition-all text-slate-600 dark:text-slate-300 disabled:opacity-40"
           >
             <Save size={16} />
             Activate Rule
@@ -174,7 +174,7 @@ const RulesStudio: React.FC = () => {
         <div className={`p-4 rounded-xl border font-semibold text-xs transition-all ${
           message.type === 'success'
             ? 'border-emerald-200/50 dark:border-emerald-900/50 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-            : 'border-rose-200/50 dark:border-rose-900/50 bg-rose-500/10 text-rose-600 dark:text-rose-450'
+            : 'border-rose-200/50 dark:border-rose-900/50 bg-rose-500/10 text-rose-600 dark:text-rose-400'
         }`}>
           {message.text}
         </div>
@@ -182,7 +182,7 @@ const RulesStudio: React.FC = () => {
 
       {/* Preset Rule Templates */}
       <div className="glass p-4 rounded-2xl border border-slate-200/50 dark:border-slate-800/40 space-y-3">
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-450 dark:text-slate-400">
+        <div className="flex items-center gap-2 text-xs font-bold text-slate-400 dark:text-slate-400">
           <BookOpen size={14} />
           <span>Preset Rule Templates</span>
         </div>
@@ -205,7 +205,7 @@ const RulesStudio: React.FC = () => {
         <div className="flex flex-col space-y-3 h-full">
           <div className="glass p-3.5 rounded-xl border border-slate-200/50 dark:border-slate-800/40 flex items-center justify-between text-xs font-bold">
             <div className="flex items-center gap-1.5">
-              <Terminal size={14} className="text-slate-450" />
+              <Terminal size={14} className="text-slate-400" />
               <span>Rule Configuration (YAML)</span>
             </div>
 
@@ -237,7 +237,7 @@ const RulesStudio: React.FC = () => {
         <div className="flex flex-col space-y-3 h-full">
           <div className="glass p-3.5 rounded-xl border border-slate-200/50 dark:border-slate-800/40 flex items-center justify-between text-xs font-bold">
             <div className="flex items-center gap-1.5">
-              <FileCode2 size={14} className="text-slate-450" />
+              <FileCode2 size={14} className="text-slate-400" />
               <span>Sandbox Test Code</span>
             </div>
 
@@ -281,7 +281,7 @@ const RulesStudio: React.FC = () => {
             {evaluationResults.map((e, idx) => (
               <div 
                 key={idx}
-                className="p-4 rounded-xl border border-slate-200 dark:border-slate-850 bg-white/60 dark:bg-slate-900/60 space-y-2"
+                className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 space-y-2"
               >
                 <div className="flex items-center gap-3.5">
                   <span className="px-2 py-0.5 rounded text-[10px] bg-red-500/10 text-red-600 dark:text-red-400 font-extrabold uppercase border border-red-500/20">
@@ -293,7 +293,7 @@ const RulesStudio: React.FC = () => {
                     </span>
                   )}
                 </div>
-                <h4 className="text-sm font-bold text-slate-850 dark:text-slate-100 leading-snug">{e.message}</h4>
+                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-snug">{e.message}</h4>
                 {e.suggestion && (
                   <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 pl-3 border-l-2 border-primary/20">
                     Fix: {e.suggestion}

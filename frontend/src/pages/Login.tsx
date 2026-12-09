@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { ShieldCheck, Mail, Lock, ArrowRight, Github } from 'lucide-react';
 
 const Login: React.FC = () => {
-  const { login, githubLogin } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -29,17 +29,23 @@ const Login: React.FC = () => {
     }
   };
 
-  const handleGitHubLogin = async () => {
-    setError(null);
-    setIsLoading(true);
-    try {
-      // Mock authorization code for demonstration/fallback flow
-      await githubLogin('gh_code_mock_auth_' + Math.random().toString(36).substring(7));
-      navigate(from, { replace: true });
-    } catch (err: any) {
-      setError('GitHub authentication failed.');
-      setIsLoading(false);
-    }
+  // Real GitHub OAuth: redirect to GitHub's authorize URL with a random
+  // state nonce (verified on callback). Only offered when a client id is
+  // configured at build time — otherwise the button says so honestly
+  // instead of fabricating an authorization code.
+  const githubClientId = import.meta.env.VITE_GITHUB_CLIENT_ID as string | undefined;
+
+  const handleGitHubLogin = () => {
+    if (!githubClientId) return;
+    const state = Math.random().toString(36).substring(2) + Date.now().toString(36);
+    sessionStorage.setItem('github_oauth_state', state);
+    const params = new URLSearchParams({
+      client_id: githubClientId,
+      redirect_uri: `${window.location.origin}/auth/github/callback`,
+      state,
+      scope: 'user:email',
+    });
+    window.location.href = `https://github.com/login/oauth/authorize?${params.toString()}`;
   };
 
   return (
@@ -61,7 +67,7 @@ const Login: React.FC = () => {
         </p>
 
         {error && (
-          <div className="w-full mb-4 p-3.5 rounded-xl border border-rose-200/50 dark:border-rose-900/50 bg-rose-500/10 dark:bg-rose-950/20 text-rose-600 dark:text-rose-450 text-xs font-semibold">
+          <div className="w-full mb-4 p-3.5 rounded-xl border border-rose-200/50 dark:border-rose-900/50 bg-rose-500/10 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 text-xs font-semibold">
             {error}
           </div>
         )}
@@ -73,6 +79,7 @@ const Login: React.FC = () => {
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
               <input
                 type="email"
+                autoComplete="username"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -84,13 +91,15 @@ const Login: React.FC = () => {
 
           <div className="space-y-1">
             <div className="flex justify-between items-center">
-              <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Password</label>
-              <a href="#" className="text-xs font-semibold text-primary hover:underline">Forgot password?</a>
+              <label htmlFor="login-password" className="text-xs font-semibold text-slate-500 dark:text-slate-400">Password</label>
+              <span title="Password reset is not available yet — contact your administrator" className="text-xs font-semibold text-slate-400 cursor-not-allowed">Forgot password?</span>
             </div>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
               <input
+                id="login-password"
                 type="password"
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -121,11 +130,12 @@ const Login: React.FC = () => {
 
         <button
           onClick={handleGitHubLogin}
-          disabled={isLoading}
-          className="w-full py-2.5 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-350 font-semibold rounded-xl flex items-center justify-center gap-2 transition-all text-sm"
+          disabled={isLoading || !githubClientId}
+          title={githubClientId ? 'Sign in with GitHub' : 'GitHub sign-in is not configured (set VITE_GITHUB_CLIENT_ID)'}
+          className="w-full py-2.5 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-300 font-semibold rounded-xl flex items-center justify-center gap-2 transition-all text-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Github size={16} />
-          GitHub Account
+          {githubClientId ? 'GitHub Account' : 'GitHub sign-in not configured'}
         </button>
 
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-6 text-center">

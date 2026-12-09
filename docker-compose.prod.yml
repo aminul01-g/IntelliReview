@@ -5,7 +5,7 @@ services:
     image: postgres:15-alpine
     environment:
       POSTGRES_DB: intellireview
-      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?DATABASE_PASSWORD must be set}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +26,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - DATABASE_URL=postgresql://postgres:${DATABASE_PASSWORD}@postgres/intellireview
+      - DATABASE_URL=postgresql://postgres:${DATABASE_PASSWORD:?DATABASE_PASSWORD must be set}@postgres/intellireview
       - REDIS_URL=redis://redis:6379/0
       - REDIS_HOST=redis
       - REDIS_PORT=6379
@@ -34,7 +34,7 @@ services:
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
       - HUGGINGFACE_API_KEY=${HUGGINGFACE_API_KEY}
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
-      - SECRET_KEY=${SECRET_KEY:-default-insecure-secret-key-change-in-production-123456}
+      - "SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set (see README: python secrets.token_urlsafe(32))}"
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,7 +46,7 @@ services:
       context: .
       dockerfile: Dockerfile.worker
     environment:
-      - DATABASE_URL=postgresql://postgres:${DATABASE_PASSWORD}@postgres/intellireview
+      - DATABASE_URL=postgresql://postgres:${DATABASE_PASSWORD:?DATABASE_PASSWORD must be set}@postgres/intellireview
       - REDIS_URL=redis://redis:6379/0
       - REDIS_HOST=redis
       - REDIS_PORT=6379
@@ -54,6 +54,7 @@ services:
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
       - HUGGINGFACE_API_KEY=${HUGGINGFACE_API_KEY}
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - "SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set (see README: python secrets.token_urlsafe(32))}"
     depends_on:
       - backend
       - redis

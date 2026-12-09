@@ -1,0 +1,27 @@
+{
+  "notes": "Expected verifier status per (file, type, line). 'via=scanner' means the pattern scanner fires on the case and the study verifies its finding; 'via=direct' means the scanner does not fire (e.g. sink arg is a variable or sanitised) and verify_finding is called with a synthetic finding at the labelled sink line — this measures the verifier in isolation, not end-to-end detection.",
+  "cases": [
+    {"file": "verify_sqli_param.py", "language": "python", "via": "scanner",
+     "expected": [{"type": "CWE-89", "line": 3, "status": "confirmed"}]},
+    {"file": "verify_sqli_indirect.py", "language": "python", "via": "direct",
+     "expected": [{"type": "CWE-89", "line": 3, "status": "confirmed"}]},
+    {"file": "verify_sqli_sanitized.py", "language": "python", "via": "direct",
+     "expected": [{"type": "CWE-89", "line": 2, "status": "sanitized"}]},
+    {"file": "verify_sqli_literal.py", "language": "python", "via": "direct",
+     "expected": [{"type": "CWE-89", "line": 2, "status": "unconfirmed"}]},
+    {"file": "verify_eval_param.py", "language": "python", "via": "scanner",
+     "expected": [{"type": "CWE-95", "line": 2, "status": "confirmed"}]},
+    {"file": "verify_eval_literal.py", "language": "python", "via": "direct",
+     "expected": [{"type": "CWE-95", "line": 2, "status": "unconfirmed"}]},
+    {"file": "verify_shell_param.py", "language": "python", "via": "scanner",
+     "expected": [{"type": "CWE-78", "line": 5, "status": "confirmed"}]},
+    {"file": "verify_innerhtml_param.js", "language": "javascript", "via": "scanner",
+     "expected": [{"type": "CWE-79", "line": 2, "status": "confirmed"}]},
+    {"file": "verify_innerhtml_sanitized.js", "language": "javascript", "via": "scanner",
+     "expected": [{"type": "CWE-79", "line": 2, "status": "sanitized"}]},
+    {"file": "verify_sqli_template.js", "language": "javascript", "via": "scanner",
+     "expected": [{"type": "CWE-89", "line": 2, "status": "confirmed"}]},
+    {"file": "verify_eval_param.js", "language": "javascript", "via": "scanner",
+     "expected": [{"type": "CWE-95", "line": 2, "status": "confirmed"}]}
+  ]
+}

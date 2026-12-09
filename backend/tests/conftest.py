@@ -73,6 +73,17 @@ async def override_get_async_db() -> AsyncGenerator[AsyncSession, None]:
 # Override the database session dependency
 app.dependency_overrides[get_async_db] = override_get_async_db
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    """Rate-limit state is process-global; reset it so tests are isolated
+    (each test legitimately registers/analyses from the same test IP)."""
+    from backend.api.limiter import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
 @pytest.fixture
 def client():
     async def create_tables():

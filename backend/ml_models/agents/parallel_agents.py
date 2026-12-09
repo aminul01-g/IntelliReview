@@ -3,7 +3,11 @@ import json
 import logging
 from typing import Any, TypedDict
 
-from backend.ml_models.generators.suggestion_generator import SuggestionGenerator
+from backend.ml_models.generators.suggestion_generator import (
+    SuggestionGenerator,
+    delimit_untrusted_code,
+)
+from backend.ml_models.llm_client import LlmConfig
 
 logger = logging.getLogger(__name__)
 
@@ -17,19 +21,21 @@ class AgentState(TypedDict):
 
 
 class MultiAgentOrchestrator:
-    """Orchestrates multiple LangGraph agents analyzing code for Security, Performance, and Style in parallel."""
+    """Runs three specialist prompts (Security, Performance, Style) in parallel.
 
-    def __init__(self):
-        self.generator = SuggestionGenerator()
+    Despite the historical name there is no LangGraph involved: three
+    prompted LLM calls via asyncio.gather, findings merged by the caller.
+    """
+
+    def __init__(self, llm_config: LlmConfig | None = None):
+        self.generator = SuggestionGenerator(llm_config)
 
     async def security_agent_node(self, state: AgentState) -> dict[str, Any]:
         """Node for reviewing security flaws."""
         prompt = f"""
 Analyze the {state['language']} code below specifically for security vulnerabilities (CWE, secrets leakage, OWASP, SQL injections).
 Code:
-```
-{state['code']}
-```
+{delimit_untrusted_code(state['code'])}
 
 Return findings as a JSON array where each object has:
 "line": (line number),
@@ -38,16 +44,14 @@ Return findings as a JSON array where each object has:
 "type": (CWE identifier)
 """
         resp = await self.generator._call_gemini(prompt, "You are a senior security engineer. Return JSON only.")
-        return {"security_findings": self._parse_findings(resp, "security")}
+        return {"security_findings": self._parse_findings(resp, "security", max_line=len(state["code"].splitlines()))}
 
     async def performance_agent_node(self, state: AgentState) -> dict[str, Any]:
         """Node for reviewing performance hotpaths, memory, and database optimization."""
         prompt = f"""
 Analyze the {state['language']} code below specifically for performance problems (inefficient loops, memory leaks, slow DB queries).
 Code:
-```
-{state['code']}
-```
+{delimit_untrusted_code(state['code'])}
 
 Return findings as a JSON array where each object has:
 "line": (line number),
@@ -56,16 +60,14 @@ Return findings as a JSON array where each object has:
 "type": (performance_smell)
 """
         resp = await self.generator._call_gemini(prompt, "You are a senior database and performance engineer. Return JSON only.")
-        return {"performance_findings": self._parse_findings(resp, "performance")}
+        return {"performance_findings": self._parse_findings(resp, "performance", max_line=len(state["code"].splitlines()))}
 
     async def style_agent_node(self, state: AgentState) -> dict[str, Any]:
         """Node for style, format, and naming conventions."""
         prompt = f"""
 Analyze the {state['language']} code below specifically for code styling, naming formatting, lint violations, and documentation.
 Code:
-```
-{state['code']}
-```
+{delimit_untrusted_code(state['code'])}
 
 Return findings as a JSON array where each object has:
 "line": (line number),
@@ -74,26 +76,43 @@ Return findings as a JSON array where each object has:
 "type": (style_issue)
 """
         resp = await self.generator._call_gemini(prompt, "You are a senior linter architect. Return JSON only.")
-        return {"style_findings": self._parse_findings(resp, "style")}
+        return {"style_findings": self._parse_findings(resp, "style", max_line=len(state["code"].splitlines()))}
 
-    def _parse_findings(self, text: str, category: str) -> list[dict[str, Any]]:
+    def _parse_findings(self, text: str, category: str, max_line: int | None = None) -> list[dict[str, Any]]:
         try:
             clean = text.strip()
             clean = clean.removeprefix("```json")
             clean = clean.removesuffix("```")
             parsed = json.loads(clean.strip())
-            if isinstance(parsed, list):
-                # Ensure each issue has standard keys
-                for issue in parsed:
-                    issue["category"] = category
-                    if not issue.get("suggestion"):
-                        issue["suggestion"] = f"Refactor to optimize {category}"
-                return parsed
         except (ValueError, TypeError, AttributeError):
             # LLM output is untrusted text; unparseable JSON just means no
             # findings from this agent.
             logger.debug("Could not parse agent findings as JSON", exc_info=True)
-        return []
+            return []
+        if not isinstance(parsed, list):
+            return []
+        findings: list[dict[str, Any]] = []
+        for issue in parsed:
+            # One malformed item must not discard the agent's other findings.
+            if not isinstance(issue, dict) or not str(issue.get("message") or "").strip():
+                continue
+            try:
+                line = int(issue.get("line", 0))
+            except (TypeError, ValueError):
+                continue
+            # Line references are validated against the submitted code:
+            # hallucinated lines are dropped, not displayed.
+            if line < 1 or (max_line is not None and line > max_line):
+                logger.debug("Dropping AI finding with out-of-range line %s", line)
+                continue
+            issue = dict(issue)
+            issue["line"] = line
+            issue["category"] = category
+            issue["source"] = "ai"
+            if not issue.get("suggestion"):
+                issue["suggestion"] = f"Refactor to optimize {category}"
+            findings.append(issue)
+        return findings
 
     async def run_parallel_analysis(self, code: str, language: str) -> list[dict[str, Any]]:
         """Invokes agents in parallel and merges findings."""

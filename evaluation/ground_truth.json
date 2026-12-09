@@ -1,0 +1,31 @@
+{
+  "notes": "Hand-annotated by the mission author from the case sources. Each expected finding is (type, line, source). Heuristic = regex pattern tier; deterministic = AST-verified tier. Clean cases expect zero findings of the listed tiers. CORRECTION (next-gen mission, 2026-12-08): sql_injection.py executes on line 4 (was labelled 5) and eval_pickle.py pickle.loads/eval are on lines 5/6 (were labelled 4/5) — labels corrected to match the case sources; scanner behaviour was correct.",
+  "cases": [
+    {"file": "sql_injection.py", "language": "python",
+     "expected": [{"type": "CWE-89", "line": 4, "source": "heuristic"}]},
+    {"file": "eval_pickle.py", "language": "python",
+     "expected": [
+       {"type": "CWE-502", "line": 5, "source": "deterministic"},
+       {"type": "CWE-95", "line": 6, "source": "deterministic"}
+     ]},
+    {"file": "hardcoded_secret.py", "language": "python",
+     "expected": [
+       {"type": "CWE-798", "line": 3, "source": "heuristic"},
+       {"type": "CWE-798", "line": 4, "source": "heuristic"}
+     ]},
+    {"file": "clean_parameterized.py", "language": "python", "expected": []},
+    {"file": "syntax_error.py", "language": "python",
+     "expected": [{"type": "syntax_error", "line": 1, "source": "deterministic"}]},
+    {"file": "eval_innerhtml.js", "language": "javascript",
+     "expected": [
+       {"type": "CWE-95", "line": 2, "source": "heuristic"},
+       {"type": "CWE-79", "line": 3, "source": "heuristic"}
+     ]},
+    {"file": "clean_dom.js", "language": "javascript", "expected": []},
+    {"file": "Exec.java", "language": "java",
+     "expected": [{"type": "CWE-78", "line": 3, "source": "heuristic"}]},
+    {"file": "CleanQuery.java", "language": "java", "expected": []},
+    {"file": "strcpy.cpp", "language": "cpp",
+     "expected": [{"type": "CWE-120", "line": 3, "source": "heuristic"}]}
+  ]
+}

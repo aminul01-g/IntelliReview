@@ -1,0 +1,49 @@
+IntelliReview continuation verification evidence (2026-12-09, branch mission/intellireview-continuation)
+All numbers below were produced by running the commands shown in this session.
+
+== Automated checks ==
+.venv/bin/python -m pytest backend/tests -q        -> 160 passed (151 baseline + 9 new)
+.venv/bin/python -m ruff check backend evaluation  -> All checks passed!
+cd frontend && npm run build                        -> success (pre-existing >500 kB chunk warning; 820.94 kB JS)
+npm run lint                                        -> 0 errors, 49 warnings (unchanged baseline)
+
+== Labelled-corpus evaluation (unchanged corpora) ==
+.venv/bin/python evaluation/evaluate.py
+  deterministic: tp=3 fp=0 fn=0 precision=1.0 recall=1.0 f1=1.0
+  heuristic:     tp=7 fp=0 fn=0 precision=1.0 recall=1.0 f1=1.0
+  (10 author-built smoke cases — not a production benchmark; AI tier excluded, no provider key)
+
+.venv/bin/python evaluation/evaluate_verification.py
+  agreement=1.0 over 11 checks
+  per_evidence_strength: strong 4/4 agreed, moderate 3/3, weak 4/4
+  NOTE: every bucket agrees, so this corpus cannot validate the strength ordering
+  or any calibration — evidence_strength remains a method-derived ordinal label,
+  explicitly not a calibrated probability. No ECE is computed or claimed.
+  scanner-fired checks=7, without flow support=1, share=0.143 (unchanged)
+
+== Git-history ingestion, live cross-check against this repository ==
+Command fed to analyze_git_history (backend/repo_intel/git_history.py):
+  git log --numstat --pretty=format:'COMMIT%x09%H%x09%an%x09%ae%x09%aI%x09%s' -n 30
+Parser summary: commits=21 filesTouched=174 additions=27866 deletions=1133 churn=28999
+                authors=3 binaryTouches=6 skippedPaths=0
+Independent ground truth:
+  git rev-list --count HEAD                                      -> 21
+  git log --numstat ... | awk '/^[0-9]+/{a+=$1;d+=$2} END{...}' -> additions=27866 deletions=1133
+Parser totals match ground truth exactly. (wc -l on the log file reads one less
+because git omits the trailing newline on the final commit line; grep -c '^COMMIT' = 21.)
+Top hotspot: frontend/package-lock.json churn=5171; backend/api/routes.py churn=1317 over 9 commits.
+Top author commit share: 90.5%.
+
+== Deployment configuration ==
+SECRET_KEY=x DATABASE_PASSWORD=x POSTGRES_PASSWORD=x MONGO_PASSWORD=x \
+  docker compose -f docker-compose.yml config -q        -> exit 0
+  docker compose -f docker-compose.prod.yml config -q    -> exit 0
+Both files emit warnings only (obsolete `version:` attribute; optional API-key
+variables unset). IMAGE BUILDS NOT VERIFIED: no Docker daemon in this environment
+(/var/run/docker.sock absent; `sudo -n` unavailable), so `docker build` was not run.
+CI builds the images; local build verification remains an open item wherever a daemon exists.
+
+== GUI verification disclosure ==
+The new git-history frontend panel is build+lint verified only. No browser session
+was available in this environment, so the panel was not click-tested; its API
+contract is covered by backend endpoint tests (test_git_history.py).

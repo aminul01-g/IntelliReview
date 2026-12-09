@@ -30,9 +30,12 @@ radon>=6.0.1
 pbr>=5.11.1
 bandit>=1.7.5
 esprima>=4.0.1
+# Timeout-capable regex engine for user-supplied custom-rule patterns (ReDoS bound).
+regex>=2024.5.15
 
 # Authentication & Security
 python-jose[cryptography]>=3.3.0
+cryptography>=41.0  # direct use: Fernet encryption of user-supplied LLM keys (backend/api/llm_crypto.py)
 passlib[bcrypt]>=1.7.4
 python-dotenv>=1.0.0
 

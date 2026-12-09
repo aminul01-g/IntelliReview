@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -15,7 +15,9 @@ import MetricsDashboard from './pages/MetricsDashboard';
 import ResearchDashboard from './pages/ResearchDashboard';
 import ScanHistory from './pages/ScanHistory';
 import Profile from './pages/Profile';
+import RepoIntelligence from './pages/RepoIntelligence';
 import Login from './pages/Login';
+import GitHubCallback from './pages/GitHubCallback';
 import Register from './pages/Register';
 
 import { 
@@ -31,7 +33,10 @@ import {
   LogOut, 
   Sun, 
   Moon,
-  ShieldCheck
+  ShieldCheck,
+  Layers,
+  Menu,
+  X
 } from 'lucide-react';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -56,7 +61,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
-const NavigationSidebar = () => {
+const NavigationSidebar: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
   const { theme, toggleTheme } = useTheme();
   const { logout, user } = useAuth();
   const location = useLocation();
@@ -67,15 +72,16 @@ const NavigationSidebar = () => {
     { path: '/projects', label: 'My Projects', icon: FolderGit2 },
     { path: '/upload', label: 'Upload & Ingest', icon: UploadCloud },
     { path: '/review', label: 'Review Workspace', icon: ShieldCheck },
+    { path: '/repo-intel', label: 'Repo Intelligence', icon: Layers },
     { path: '/rules-studio', label: 'Rules Studio', icon: Terminal },
-    { path: '/metrics', label: 'Metrics', icon: BarChart3 },
+    { path: '/metrics-dashboard', label: 'Metrics', icon: BarChart3 },
     { path: '/research', label: 'Research', icon: SlidersHorizontal },
     { path: '/history', label: 'Scan History', icon: History },
     { path: '/profile', label: 'Account & CLI', icon: User },
   ];
 
   return (
-    <aside className="w-64 border-r border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md flex flex-col justify-between h-screen sticky top-0">
+    <aside className={`w-64 shrink-0 border-r border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-slate-900/95 md:bg-white/70 md:dark:bg-slate-900/70 backdrop-blur-md flex flex-col justify-between h-screen fixed inset-y-0 left-0 z-40 transform transition-transform duration-200 md:sticky md:top-0 md:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
       <div>
         <div className="h-16 px-6 flex items-center gap-2.5 border-b border-slate-200/80 dark:border-slate-800/80">
           <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-purple-500/30">
@@ -97,6 +103,7 @@ const NavigationSidebar = () => {
               <Link
                 key={link.path}
                 to={link.path}
+                onClick={onClose}
                 className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group ${
                   isActive
                     ? 'bg-primary text-white shadow-md shadow-primary/20 scale-[1.02]'
@@ -126,6 +133,7 @@ const NavigationSidebar = () => {
           <button
             onClick={toggleTheme}
             className="flex-1 flex items-center justify-center p-2 rounded-xl border border-slate-200/80 dark:border-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 transition-colors"
+            aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           >
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
@@ -136,6 +144,7 @@ const NavigationSidebar = () => {
               navigate('/login');
             }}
             className="flex-1 flex items-center justify-center p-2 rounded-xl border border-rose-200/80 dark:border-rose-950/80 hover:bg-rose-50 dark:hover:bg-rose-950/20 text-rose-600 dark:text-rose-400 transition-colors"
+            aria-label="Log Out"
             title="Log Out"
           >
             <LogOut size={16} />
@@ -147,10 +156,25 @@ const NavigationSidebar = () => {
 };
 
 const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-300">
-      <NavigationSidebar />
-      <main className="flex-1 p-8 overflow-y-auto max-h-screen">
+      {sidebarOpen && (
+        <div className="fixed inset-0 bg-black/40 z-30 md:hidden" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
+      )}
+      <NavigationSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <main className="flex-1 min-w-0 p-4 md:p-8 overflow-y-auto max-h-screen">
+        <div className="md:hidden flex items-center gap-3 pb-4">
+          <button
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            aria-label={sidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={sidebarOpen}
+            className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+          >
+            {sidebarOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+          <span className="font-bold">IntelliReview</span>
+        </div>
         <div className="max-w-6xl mx-auto space-y-8">
           {children}
         </div>
@@ -166,6 +190,7 @@ const App: React.FC = () => {
         <Router>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/auth/github/callback" element={<GitHubCallback />} />
             <Route path="/register" element={<Register />} />
             
             <Route
@@ -179,8 +204,10 @@ const App: React.FC = () => {
                       <Route path="/projects" element={<Projects />} />
                       <Route path="/upload" element={<Upload />} />
                       <Route path="/review" element={<ReviewEngine />} />
+                      <Route path="/repo-intel" element={<RepoIntelligence />} />
                       <Route path="/rules-studio" element={<RulesStudio />} />
-                      <Route path="/metrics" element={<MetricsDashboard />} />
+                      <Route path="/metrics-dashboard" element={<MetricsDashboard />} />
+                      <Route path="/metrics" element={<Navigate to="/metrics-dashboard" replace />} />
                       <Route path="/research" element={<ResearchDashboard />} />
                       <Route path="/history" element={<ScanHistory />} />
                       <Route path="/profile" element={<Profile />} />

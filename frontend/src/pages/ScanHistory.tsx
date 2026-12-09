@@ -152,11 +152,11 @@ const ScanHistory: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 w-full md:w-auto">
-          <span className="text-xs font-semibold text-slate-450 dark:text-slate-400">Language:</span>
+          <span className="text-xs font-semibold text-slate-400 dark:text-slate-400">Language:</span>
           <select
             value={selectedLanguage}
             onChange={(e) => setSelectedLanguage(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-250 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 text-xs font-bold outline-none focus:border-primary capitalize w-full md:w-40"
+            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 text-xs font-bold outline-none focus:border-primary capitalize w-full md:w-40"
           >
             <option value="">All Languages</option>
             <option value="python">Python</option>
@@ -172,7 +172,7 @@ const ScanHistory: React.FC = () => {
       {filteredHistory.length === 0 ? (
         <div className="flex flex-col items-center justify-center p-12 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-white/40 dark:bg-slate-900/10">
           <History className="text-slate-300 dark:text-slate-600 mb-3" size={44} />
-          <h3 className="text-base font-bold text-slate-750 dark:text-slate-300">No matching scans found</h3>
+          <h3 className="text-base font-bold text-slate-700 dark:text-slate-300">No matching scans found</h3>
           <p className="text-xs text-slate-400 mt-1 max-w-sm text-center font-medium">
             Try adjusting your language filters or search queries to find older runs.
           </p>
@@ -194,12 +194,12 @@ const ScanHistory: React.FC = () => {
                   className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/40 dark:hover:bg-slate-900/10 transition-all"
                 >
                   <div className="flex items-center gap-4">
-                    <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-650 dark:text-slate-400 border border-slate-200/20">
+                    <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200/20">
                       <FileCode2 size={20} />
                     </div>
                     
                     <div className="space-y-1">
-                      <h3 className="text-sm font-extrabold text-slate-850 dark:text-slate-200 group-hover:text-primary">
+                      <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-200 group-hover:text-primary">
                         {item.file_path}
                       </h3>
                       
@@ -215,14 +215,14 @@ const ScanHistory: React.FC = () => {
 
                   <div className="flex items-center gap-4 self-end md:self-center">
                     <div className="text-right">
-                      <span className="text-xs font-bold text-slate-800 dark:text-slate-350">{item.issues_count} issues found</span>
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-300">{item.issues_count} issues found</span>
                       <p className="text-[9px] text-slate-400 font-semibold">{item.processing_time}s runtime</p>
                     </div>
 
                     <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${
                       item.status === 'SUCCESS'
                         ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                        : 'bg-rose-500/10 text-rose-600 dark:text-rose-450 border-rose-500/20'
+                        : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
                     }`}>
                       {item.status}
                     </span>
@@ -241,14 +241,14 @@ const ScanHistory: React.FC = () => {
                       </button>
                       <button
                         onClick={(e) => handleExportJSON(item, e)}
-                        className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-650 transition-all"
+                        className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-all"
                         title="Export JSON"
                       >
                         <DownloadCloud size={14} />
                       </button>
                       <button
                         onClick={(e) => handleExportMarkdown(item, e)}
-                        className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-650 transition-all"
+                        className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 transition-all"
                         title="Export Markdown Report"
                       >
                         <span className="text-[10px] font-bold">MD</span>
@@ -271,16 +271,16 @@ const ScanHistory: React.FC = () => {
                 {/* Expanded Accordion details */}
                 {isExpanded && (
                   <div className="px-5 pb-5 pt-3 border-t border-slate-200/50 dark:border-slate-800/40 bg-slate-50/50 dark:bg-slate-950/20 space-y-3">
-                    <span className="text-[10px] font-extrabold uppercase text-slate-450 tracking-wider">Scanned Violations Listing</span>
+                    <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">Scanned Violations Listing</span>
                     
                     {item.issues && item.issues.filter(x => x.type !== 'ai_overview').length > 0 ? (
                       <div className="space-y-2">
                         {item.issues.filter(x => x.type !== 'ai_overview').map((issue, idx) => (
                           <div 
                             key={idx}
-                            className="p-3 rounded-lg border border-slate-200 dark:border-slate-850 bg-white/60 dark:bg-slate-900/60 flex items-start gap-3.5"
+                            className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 flex items-start gap-3.5"
                           >
-                            <div className="p-1.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-450 mt-0.5">
+                            <div className="p-1.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 mt-0.5">
                               <AlertTriangle size={13} />
                             </div>
                             

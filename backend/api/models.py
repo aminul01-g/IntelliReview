@@ -5,6 +5,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -35,6 +36,8 @@ class User(Base):
     projects: Mapped[list["Project"]] = relationship("Project", back_populates="user", cascade="all, delete-orphan")
     analyses: Mapped[list["Analysis"]] = relationship("Analysis", back_populates="user", cascade="all, delete-orphan")
     api_keys: Mapped[list["ApiKey"]] = relationship("ApiKey", back_populates="user", cascade="all, delete-orphan")
+    repo_snapshots: Mapped[list["RepoSnapshot"]] = relationship("RepoSnapshot", back_populates="user", cascade="all, delete-orphan")
+    llm_configs: Mapped[list["LlmConfig"]] = relationship("LlmConfig", back_populates="user", cascade="all, delete-orphan")
 
 
 class ApiKey(Base):
@@ -130,6 +133,61 @@ class CustomRule(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     project: Mapped[Optional["Project"]] = relationship("Project", back_populates="custom_rules")
+
+
+class LlmConfig(Base):
+    """A user's own LLM provider configuration (BYOK).
+
+    The API key is stored only as Fernet ciphertext
+    (``backend/api/llm_crypto.py``) and is never returned by any API —
+    responses carry ``has_api_key`` + a last-4 mask only. At most one row
+    per user has ``is_default=True`` (enforced by the service layer).
+    Additive table via ``create_all`` like ``RepoSnapshot``.
+    """
+
+    __tablename__ = "llm_configs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    label: Mapped[str] = mapped_column(String(100), nullable=False, default="My LLM")
+    provider: Mapped[str] = mapped_column(String(30), nullable=False)
+    base_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    api_key_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    user: Mapped["User"] = relationship("User", back_populates="llm_configs")
+
+
+class RepoSnapshot(Base):
+    """One persisted repository-intelligence report (debt/risk trend point).
+
+    Stores the report summary fields plus the full deterministic report JSON
+    so trends are explainable after the fact. Owner-scoped like analyses.
+    Created via ``create_all`` (no Alembic in this project yet); the table is
+    additive, so existing databases gain it on startup without migration.
+    """
+
+    __tablename__ = "repo_snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
+    )
+    label: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    file_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    average_debt: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    risk_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cycles: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    report: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+    user: Mapped["User"] = relationship("User", back_populates="repo_snapshots")
 
 
 class AuditLog(Base):

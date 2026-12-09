@@ -7,6 +7,7 @@ from backend.ml_models.generators.suggestion_generator import (
     SuggestionGenerator,
     delimit_untrusted_code,
 )
+from backend.ml_models.llm_client import LlmConfig
 
 logger = logging.getLogger(__name__)
 
@@ -26,8 +27,8 @@ class MultiAgentOrchestrator:
     prompted LLM calls via asyncio.gather, findings merged by the caller.
     """
 
-    def __init__(self):
-        self.generator = SuggestionGenerator()
+    def __init__(self, llm_config: LlmConfig | None = None):
+        self.generator = SuggestionGenerator(llm_config)
 
     async def security_agent_node(self, state: AgentState) -> dict[str, Any]:
         """Node for reviewing security flaws."""

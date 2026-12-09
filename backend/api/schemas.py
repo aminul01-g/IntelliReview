@@ -160,6 +160,10 @@ class AnalysisResponse(BaseModel):
     auto_fixes: list[AutoFix] | None = None
     # Repeat findings removed because options.suppress_repeats was set.
     suppressed_repeats: int = 0
+    # Which LLM configuration produced AI findings: the user's own saved
+    # provider ("user"), the server environment ("environment"), or none
+    # ("demo"). Never carries key material.
+    llm_source: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -302,6 +306,34 @@ class ManifestRequest(BaseModel):
 
 class ChangelogRequest(BaseModel):
     diff: str = Field(..., max_length=1_000_000)
+
+
+class LlmConfigCreate(BaseModel):
+    label: str | None = Field(default=None, max_length=100)
+    provider: str = Field(..., min_length=1, max_length=30)
+    base_url: str | None = Field(default=None, max_length=500)
+    model: str | None = Field(default=None, max_length=200)
+    api_key: str | None = Field(default=None, max_length=500)
+    make_default: bool = False
+
+
+class LlmConfigUpdate(BaseModel):
+    label: str | None = Field(default=None, max_length=100)
+    provider: str | None = Field(default=None, max_length=30)
+    base_url: str | None = Field(default=None, max_length=500)
+    model: str | None = Field(default=None, max_length=200)
+    # None/"" = keep the stored key. clear_api_key removes it explicitly.
+    api_key: str | None = Field(default=None, max_length=500)
+    clear_api_key: bool = False
+    make_default: bool = False
+
+
+class LlmTestRequest(BaseModel):
+    provider: str = Field(..., min_length=1, max_length=30)
+    base_url: str | None = Field(default=None, max_length=500)
+    model: str | None = Field(default=None, max_length=200)
+    api_key: str | None = Field(default=None, max_length=500)
+    config_id: int | None = None
 
 
 class RepoSnapshotCreate(BaseModel):

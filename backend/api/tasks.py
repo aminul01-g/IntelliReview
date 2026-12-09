@@ -16,6 +16,7 @@ from backend.analyzer.detectors.scanners import (
     SecurityScanner,
 )
 from backend.analyzer.feedback.severity_orchestrator import SeverityOrchestrator
+from backend.api import llm_service
 from backend.api.models import Analysis
 from backend.ml_models.agents.parallel_agents import MultiAgentOrchestrator
 from backend.ml_models.generators.suggestion_generator import SuggestionGenerator
@@ -84,8 +85,9 @@ async def _run_analysis_pipeline(
     # Combine static findings
     raw_findings = security_issues + quality_issues + dup_issues
 
-    # 2. Parallel AI Multi-Agent Audit
-    agent_orchestrator = MultiAgentOrchestrator()
+    # 2. Parallel AI Multi-Agent Audit (user's saved LLM config if any)
+    user_llm_config = await llm_service.resolve_default_runtime_config(db_session_async, user_id)
+    agent_orchestrator = MultiAgentOrchestrator(user_llm_config)
     try:
         ai_findings = await agent_orchestrator.run_parallel_analysis(code, language)
         raw_findings.extend(ai_findings)
@@ -105,7 +107,7 @@ async def _run_analysis_pipeline(
     calibrated = await orchestrator.calibrate(project_id, user_id, raw_findings)
 
     # 4. Generate general AI file summary overview
-    generator = SuggestionGenerator()
+    generator = SuggestionGenerator(user_llm_config)
     try:
         ai_overview = await generator.generate_general_review_async(code, calibrated, language)
         if ai_overview:

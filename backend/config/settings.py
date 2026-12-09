@@ -59,7 +59,7 @@ class Settings(BaseSettings):
 
     # Groq AI
     GROQ_API_KEY: str | None = None
-    GROQ_MODEL_NAME: str = "llama-3.3-70b-versatile"
+    GROQ_MODEL_NAME: str = "openai/gpt-oss-120b"
 
     # Hugging Face
     HUGGINGFACE_API_KEY: str | None = None
@@ -84,6 +84,9 @@ class Settings(BaseSettings):
 
     # LLM Provider
     LLM_PROVIDER: str = "groq"  # Default to Groq
+    # Optional dedicated encryption secret for user-stored LLM API keys.
+    # Falls back to SECRET_KEY when unset (see backend/api/llm_crypto.py).
+    LLM_CONFIG_ENCRYPTION_KEY: str | None = None
     HUGGINGFACE_PATTERN_MODEL: str = "Qwen/Qwen2.5-Coder-7B-Instruct"
 
     # CORS Whitelist

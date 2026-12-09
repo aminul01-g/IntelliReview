@@ -21,6 +21,7 @@ from backend.analyzer.detectors.verification import verify_findings
 from backend.analyzer.feedback.finding_history import annotate_repeats
 from backend.analyzer.feedback.severity_orchestrator import SeverityOrchestrator
 from backend.analyzer.rules.custom_rules import CustomRuleEngine
+from backend.api import llm_service
 from backend.api.auth import (
     create_access_token,
     create_refresh_token,
@@ -60,6 +61,9 @@ from backend.api.schemas import (
     HypothesizeFixRequest,
     HypothesizeFixResponse,
     Issue,
+    LlmConfigCreate,
+    LlmConfigUpdate,
+    LlmTestRequest,
     ManifestRequest,
     PasswordChange,
     ProjectCreate,
@@ -84,6 +88,7 @@ from backend.api.schemas import (
 from backend.config.settings import settings
 from backend.ml_models.agents.parallel_agents import MultiAgentOrchestrator
 from backend.ml_models.generators.suggestion_generator import SuggestionGenerator
+from backend.ml_models.llm_client import ping_llm
 from backend.ml_models.pattern_learner import PatternLearner
 from backend.repo_intel import SourceFile, analyze_repository
 from backend.repo_intel.api_surface import compare_api_surface
@@ -518,8 +523,11 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
                 findings = await asyncio.to_thread(engine.evaluate, data.code, filepath, lang)
                 raw_findings.extend(findings)
 
-        # Run Parallel AI Auditing
-        agent_orchestrator = MultiAgentOrchestrator()
+        # Run Parallel AI Auditing. The user's own saved LLM configuration
+        # (BYOK) takes precedence over the server environment; with neither,
+        # the AI layer runs in labelled demo mode.
+        user_llm_config = await llm_service.resolve_default_runtime_config(db, current_user.id)
+        agent_orchestrator = MultiAgentOrchestrator(user_llm_config)
         try:
             ai_findings = await agent_orchestrator.run_parallel_analysis(data.code, lang)
             raw_findings.extend(ai_findings)
@@ -574,11 +582,13 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
             calibrated_findings = kept
 
         # Generate File review overview
-        generator = SuggestionGenerator()
+        generator = SuggestionGenerator(user_llm_config)
         try:
             overview = await generator.generate_general_review_async(data.code, calibrated_findings, lang)
             if overview:
-                is_demo = generator.is_demo_mode
+                # Demo-labelled when no key is configured OR when the
+                # provider call failed and canned text was substituted.
+                is_demo = generator.is_demo_mode or generator.last_call_failed
                 calibrated_findings.insert(0, {
                     "id": "ai-general-summary",
                     "type": "ai_overview",
@@ -603,7 +613,7 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
         criticals = [i for i in calibrated_findings if i.get("severity") in ["critical", "high"]]
         # In demo mode the "fix" is a canned comment, not a patch:
         # never append it to auto_fixes as if it were generated.
-        if criticals and not generator.is_demo_mode:
+        if criticals and not generator.is_demo_mode and not generator.last_call_failed:
             try:
                 fix_patch = await generator.generate_auto_fix_async(data.code, criticals, lang, filepath)
                 if fix_patch:
@@ -636,6 +646,7 @@ async def analyze_snippet(request: Request, data: AnalysisRequest, current_user:
             processing_time=analysis.processing_time,
             auto_fixes=[AutoFix(**af) for af in auto_fixes],
             suppressed_repeats=suppressed_repeats,
+            llm_source=generator.source_kind,
         )
 
     except Exception as e:
@@ -672,7 +683,7 @@ async def verify_snippet(request: Request, data: AnalysisRequest, current_user: 
 
 @router.post("/review/better-fix")
 @limiter.limit(ANALYSIS_RATE_LIMIT)
-async def request_better_fix(request: Request, payload: dict[str, Any], current_user: User = Depends(get_current_user)):
+async def request_better_fix(request: Request, payload: dict[str, Any], current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
     """Request Better Fix - regenerates Monaco file text."""
     code = payload.get("code")
     message = payload.get("message")
@@ -683,10 +694,11 @@ async def request_better_fix(request: Request, payload: dict[str, Any], current_
     if len(str(code).encode("utf-8")) > settings.MAX_FILE_SIZE_BYTES:
         raise HTTPException(status_code=400, detail="Code sample is too large")
 
-    generator = SuggestionGenerator()
+    user_llm_config = await llm_service.resolve_default_runtime_config(db, current_user.id)
+    generator = SuggestionGenerator(user_llm_config)
     corrected_code = await generator.generate_alternative_fix_async(code, message, language)
     # Demo output is canned example code: flag it machine-readably.
-    return {"corrected_code": corrected_code, "demo": generator.is_demo_mode}
+    return {"corrected_code": corrected_code, "demo": generator.is_demo_mode or generator.last_call_failed}
 
 
 @router.post("/review/ignore-pattern")
@@ -878,8 +890,9 @@ async def get_tech_debt_heatmap(current_user: User = Depends(get_current_user), 
 
 @router.post("/research/hypothesize-fix", response_model=HypothesizeFixResponse)
 @limiter.limit(ANALYSIS_RATE_LIMIT)
-async def hypothesize_fix(request: Request, data: HypothesizeFixRequest, current_user: User = Depends(get_current_user)):
-    generator = SuggestionGenerator()
+async def hypothesize_fix(request: Request, data: HypothesizeFixRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
+    user_llm_config = await llm_service.resolve_default_runtime_config(db, current_user.id)
+    generator = SuggestionGenerator(user_llm_config)
     hypothesis = await generator.generate_architectural_hypothesis(data.problem_statement, data.context_code)
 
     if generator.is_demo_mode:
@@ -1001,6 +1014,97 @@ async def delete_api_key(key_id: int, current_user: User = Depends(get_current_u
     await db.execute(stmt)
     await db.commit()
     return {"message": "API key revoked successfully."}
+
+
+# =============================================================================
+# CUSTOM LLM PROVIDER CONFIGURATION (BYOK)
+#
+# Users save their own provider/base_url/model/key. Keys are encrypted at
+# rest (backend/api/llm_crypto.py) and are NEVER returned by any endpoint —
+# responses carry has_api_key + a last-4 mask only. The default config is
+# resolved per-request by the analyze/better-fix/hypothesize routes and the
+# background pipeline; with no saved config the server environment applies.
+# =============================================================================
+
+@router.get("/llm-configs")
+async def list_llm_configs(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
+    rows = await llm_service.list_configs(db, current_user.id)
+    return [llm_service.serialize(row) for row in rows]
+
+
+@router.post("/llm-configs", status_code=status.HTTP_201_CREATED)
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def create_llm_config(request: Request, data: LlmConfigCreate, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
+    try:
+        row = await llm_service.create_config(
+            db, current_user.id, label=data.label, provider=data.provider,
+            base_url=data.base_url, model=data.model, api_key=data.api_key,
+            make_default=data.make_default,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return llm_service.serialize(row)
+
+
+@router.put("/llm-configs/{config_id}")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def update_llm_config(request: Request, config_id: int, data: LlmConfigUpdate, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
+    try:
+        row = await llm_service.update_config(
+            db, current_user.id, config_id, label=data.label, provider=data.provider,
+            base_url=data.base_url, model=data.model, api_key=data.api_key,
+            clear_api_key=data.clear_api_key, make_default=data.make_default,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="LLM configuration not found")
+    return llm_service.serialize(row)
+
+
+@router.delete("/llm-configs/{config_id}")
+async def delete_llm_config(config_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
+    deleted = await llm_service.delete_config(db, current_user.id, config_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="LLM configuration not found")
+    return {"message": "LLM configuration deleted."}
+
+
+@router.post("/llm-configs/{config_id}/default")
+async def set_default_llm_config(config_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
+    row = await llm_service.set_default(db, current_user.id, config_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="LLM configuration not found")
+    return llm_service.serialize(row)
+
+
+@router.post("/llm-configs/test")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def test_llm_config(request: Request, data: LlmTestRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_async_db)):
+    """Live-probe a provider configuration without saving it.
+
+    Uses the supplied key, or the stored key when ``config_id`` is given
+    and no key is supplied. Provider failures return ``ok: false`` with a
+    sanitized detail (HTTP 200 — the probe itself succeeded at running);
+    validation problems are 400. Key material appears nowhere in output.
+    """
+    stored = None
+    if data.config_id is not None:
+        stored = await llm_service.get_owned(db, current_user.id, data.config_id)
+        if stored is None:
+            raise HTTPException(status_code=404, detail="LLM configuration not found")
+    try:
+        config = llm_service.build_test_config(
+            provider=data.provider or (stored.provider if stored else ""),
+            base_url=data.base_url or (stored.base_url if stored else None),
+            model=data.model or (stored.model_id if stored else None),
+            api_key=data.api_key,
+            stored=stored,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result = await ping_llm(config)
+    return {"provider": config.provider, "model": config.model, "base_url": config.base_url, **result}
 
 
 # =============================================================================

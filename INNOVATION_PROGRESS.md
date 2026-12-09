@@ -83,3 +83,38 @@ Remaining roadmap: Docker image build verification wherever a daemon exists ·
 calibrated confidence (needs larger labelled corpus) · defect prediction
 (needs labelled outcomes) · reviewer routing (N20, now ingestible data) ·
 Alembic migrations · in-request LLM → async.
+
+---
+
+## Innovation Cycle 2 (2026-12-09, branch `mission/intellireview-innovation2`)
+
+Forked from `342d962` (continuation). Theme: understand the repo, change it safely.
+Phase 1–5 docs: `docs/innovation/*_CYCLE2.md` (discovery delta, market refresh,
+catalog of 14 open ideas, weighted selection — 4 mid-scoring ideas disqualified
+on data grounds, architecture). Implemented (all deterministic, auth+rate-limited):
+
+- [x] C2-01/02 Onboarding brief + probable-orphan classification (`onboarding.py`)
+- [x] C2-03 API-surface detector, Python AST + graph callers (`api_surface.py`)
+- [x] C2-04 Attack-surface map (`attack_surface.py`)
+- [x] C2-05 Reviewer routing from pasted git log (`git_history.suggest_reviewers`)
+- [x] C2-06 Manifest hygiene, explicitly not CVE (`manifests.py`)
+- [x] C2-07 Changelog draft from diff, template-only (`changelog.py`)
+- [x] Frontend panels for all six (RepoIntelligence), empty-states explicit
+
+Tests: **171 passed** (160 + 11 in `test_innovation_cycle2.py`) · ruff clean ·
+frontend build OK, lint 0/49 baseline. Implementation bug caught by tests:
+manifest regex name truncation — fixed + regression assertions.
+**Live testing (Phase 10, mandatory):** paired browse extension offline →
+local headless Chrome via CDP against running app (uvicorn :7861 + built SPA):
+journeys A landing, B register, C Monaco review (CWE-89), D repo analysis +
+brief + attack, D2 malformed-diff WARN, D3 API/manifest/changelog/git/reviewers
+panels, F history, G wrong-password — **ALL PASS** clean re-run, 9 real
+screenshots `evidence/screenshots/cycle2-*.png`, server log 200s corroborate.
+App bugs found live: **none** (2 driver artifacts root-caused, documented in
+`LIVE_USER_TESTING_REPORT_CYCLE2.md`). Master report:
+`INTELLIREVIEW_INNOVATION_CYCLE2_REPORT.md`. Evidence:
+`evidence/cycle2-2026-12-09.txt`.
+
+Remaining roadmap unchanged where blocked: Docker builds (no daemon) ·
+calibration/defect-prediction (no labelled data) · N22 per-file evolution
+(schema) · JS API parity · frontend tests · Alembic · async LLM.

@@ -23,7 +23,7 @@ license: mit
     <img src="https://img.shields.io/badge/Python-3.12-blue?logo=python" />
     <img src="https://img.shields.io/badge/FastAPI-0.111-009688?logo=fastapi" />
     <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react" />
-    <img src="https://img.shields.io/badge/Tests-160%20passed-brightgreen" />
+    <img src="https://img.shields.io/badge/Tests-171%20passed-brightgreen" />
     <img src="https://img.shields.io/badge/License-MIT-lightgrey" />
   </p>
 </div>
@@ -61,6 +61,12 @@ strongest evidence tier.
 | **Test suggestions** | AST-derived skeleton tests (pytest/Jest shape) for a chosen file — copy/download only, with explicit TODOs; never applied automatically |
 | **CI gate + debt trend** | Policy gate over the deterministic metrics (risk/cycles/debt/architecture/diff findings) returning pass/fail JSON for pipelines, plus owner-scoped snapshot history with debt/risk deltas |
 | **Git-history churn** | Paste `git log --numstat` machine-format text (documented one-liner, ≤500 commits) → most-changed files (churn, commits, authors, first/last touched), author concentration, and snapshot presence when files are supplied. Text-only ingestion — no archive extraction or execution — and descriptive only: churn is **not** defect prediction |
+| **Onboarding brief + orphans** | Entry points, module map, hubs, cycles, debt hotspots and test map composed from graph facts, plus classified probable orphans (zero-importer ≠ entry/test/init, with framework-discovery caveat) |
+| **API-surface detector** | Before/after Python module → breaking/non-breaking signature changes (removed symbol/param, renamed/reordered, required-added, default-lost) with snapshot callers listed. Python AST only |
+| **Attack surface** | Per-file route handlers, untrusted-input reads and scanner sink types with lines — a marker map, not reachability proof |
+| **Reviewer suggestions** | Same pasted git log + ticked changed files → authors ranked by historical commits on those files (neighbour evidence shown separately). Suggestion with counts, not assignment |
+| **Manifest hygiene** | `requirements.txt`/`package.json` → pinning classes (pinned/range/unpinned/VCS-URL), duplicates, editables. Hygiene only — **not** CVE scanning |
+| **Changelog draft** | Unified diff → template changelog entries traceable to hunks (file + symbol + line); unparseable diffs produce an explicit empty draft, never invented entries |
 | **Security patterns** | Hardcoded secrets, SQL injection shapes, `eval`/dynamic code execution, weak crypto, unsafe deserialization, XXE — per-language patterns for Python, JavaScript/TypeScript, Java, C/C++ |
 | **AST tier (Python)** | `eval`/`exec`, `pickle`, `subprocess(shell=True)`, `mktemp`, `assert` — verified call shapes, not text matches |
 | **JS syntax tier** | JavaScript is parsed live (esprima); syntax errors are reported as findings. TypeScript/JSX are regex-only (documented limitation) |
@@ -182,7 +188,7 @@ docker compose -f docker-compose.prod.yml up --build
 ## Testing & evaluation
 
 ```bash
-PYTHONPATH=. .venv/bin/pytest          # 160 backend tests
+PYTHONPATH=. .venv/bin/pytest          # 171 backend tests
 .venv/bin/ruff check .                 # lint
 cd frontend && npm run build && npm run lint
 .venv/bin/python evaluation/evaluate.py  # per-tier precision/recall on the labelled corpus
@@ -219,6 +225,7 @@ benchmark); the AI tier is unevaluated without a provider key.
 | [`docs/innovation/INTELLIREVIEW_EVALUATION_REPORT.md`](docs/innovation/INTELLIREVIEW_EVALUATION_REPORT.md) | Next-gen evaluation: corrected corpus + verifier effectiveness study |
 | [`INTELLIREVIEW_INNOVATION_MASTER_REPORT.md`](INTELLIREVIEW_INNOVATION_MASTER_REPORT.md) | Next-gen mission master report (all slices, live testing, limits) |
 | [`docs/engineering/CONTINUATION_REPORT.md`](docs/engineering/CONTINUATION_REPORT.md) | Continuation mission: unparseable-diff verdict, git-history churn, evidence-strength labels, truthful runbook |
+| [`INTELLIREVIEW_INNOVATION_CYCLE2_REPORT.md`](INTELLIREVIEW_INNOVATION_CYCLE2_REPORT.md) + `docs/innovation/*_CYCLE2.md` | Cycle-2 innovation: discovery delta, market refresh, catalog/selection/architecture/implementation/evaluation/live-testing reports |
 | [`docs/research/INTELLIREVIEW_TECHNICAL_RESEARCH.md`](docs/research/INTELLIREVIEW_TECHNICAL_RESEARCH.md) | Competitor/technique research |
 | [`docs/architecture.md`](docs/architecture.md) / [`docs/security.md`](docs/security.md) | System + security model as built |
 

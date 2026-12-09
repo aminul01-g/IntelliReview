@@ -1,0 +1,44 @@
+IntelliReview innovation cycle-2 verification evidence (2026-12-09, branch mission/intellireview-innovation2)
+
+== Automated checks (this session) ==
+.venv/bin/python -m pytest backend/tests -q                    -> 171 passed (160 baseline + 11 cycle-2)
+.venv/bin/python -m ruff check backend evaluation              -> All checks passed!
+cd frontend && npm run build                                   -> success (pre-existing >500 kB chunk warning)
+npm run lint                                                   -> 0 errors, 49 warnings (baseline unchanged)
+.venv/bin/python evaluation/evaluate.py                        -> deterministic/heuristic P=R=F1=1.0 (10-case smoke corpus, unchanged)
+.venv/bin/python evaluation/evaluate_verification.py           -> agreement 1.0 (11 checks; unchanged from continuation)
+
+== Slice correctness (backend/tests/test_innovation_cycle2.py, 11 tests) ==
+onboarding: entry points/hubs/cycle/test-map correct; orphans == {app/legacy.py} with entry/test/__init__ exemptions
+api-surface: removed=breaking, optional-add=non-breaking, required-add+param-removed=breaking; callers via graph; parse errors in-band
+attack-surface: Flask POST + request.form, JS app.get + req.params surfaced with lines
+reviewer-routing: historical author ranked first w/ counts; empty changes -> explanatory note
+manifests: pinned/range/unpinned/VCS classes exact; duplicates + editables flagged; scope=hygiene-only-not-cve
+changelog: added/removed symbols traced to file+line; garbage -> unparseable explicit empty draft
+
+== Implementation bug found by tests ==
+Manifest name regex matched only the first character of each package name
+(ordered alternation), classifying pinned deps as "range". Fixed + covered by
+exact class-count assertions. (See INTELLIREVIEW_IMPLEMENTATION_REPORT_CYCLE2.md)
+
+== Live browser testing (real Chrome via CDP, running app on 127.0.0.1:7861) ==
+Method disclosure: paired browse extension was offline (paired-offline);
+local headless Chrome driven over CDP with Node built-in WebSocket instead.
+Journeys A (landing), B (register), C (Monaco review -> CWE-89 Critical
+rendered), D (sample repo analysis + onboarding brief + attack surface),
+D2 (malformed diff -> VERDICT: WARN live), D3 (API surface sample:
+1 breaking / 2 non-breaking; manifest; changelog; git churn; reviewers
+empty-note), F (history persistence), G (wrong password -> readable error,
+no stack trace). ALL PASS on clean re-run (exit 0).
+Screenshots (real captures): evidence/screenshots/cycle2-01..09-*.png
+Server log corroborates: POST api-surface/manifest/changelog/git-history/
+reviewer-suggestions all 200 during the session.
+App bugs found live: none. Two driver artifacts root-caused (Monaco template
+merge handled gracefully by app; CSS-uppercase verdict text vs case-sensitive
+driver check) — details in docs/innovation/LIVE_USER_TESTING_REPORT_CYCLE2.md.
+Servers stopped after testing; temp live DB discarded.
+
+== Not verified ==
+Docker image builds (no daemon in this environment — unchanged blocker);
+file-picker upload flow, Rules Studio, Metrics/Research pages, GitHub OAuth,
+mobile viewport, accessibility audit (not exercised live this cycle).

@@ -72,6 +72,7 @@ strongest evidence tier.
 | **JS syntax tier** | JavaScript is parsed live (esprima); syntax errors are reported as findings. TypeScript/JSX are regex-only (documented limitation) |
 | **Complexity & duplication** | Cyclomatic/cognitive complexity + maintainability index per file; exact-duplicate block detection |
 | **Custom rules** | YAML rules (regex/substring) evaluated with ReDoS time budgets — a hostile pattern times out instead of hanging the worker |
+| **Bring-your-own LLM** | Account → LLM Providers: save your own Groq / OpenAI / Google / OpenRouter / Ollama / custom OpenAI-compatible endpoint + model + key (encrypted at rest, never returned by the API, last-4 mask only), test the connection before/safter saving, manage multiple configs and pick a default. Your default powers AI review for your account; the server env remains the fallback (`llm_source` in analysis responses says which was used) |
 | **Feedback loop** | Accept/reject/ignore per rule, scoped to **your own** account; severity demotion from your feedback only |
 | **GitHub sign-in** | Real OAuth redirect flow (enabled when `VITE_GITHUB_CLIENT_ID` is set); email/password + API keys for CLI/CI |
 | **History & exports** | Scan history (owner-scoped, capped), JSON/Markdown export, reopen any scan in the review workspace with its original code |
@@ -113,7 +114,7 @@ research: [`docs/research/INTELLIREVIEW_TECHNICAL_RESEARCH.md`](docs/research/IN
 |---|---|
 | Backend | FastAPI, SQLAlchemy 2.0 async, Pydantic v2, python-jose + bcrypt, SlowAPI |
 | Analysis | Python `ast`, esprima, `regex` (timeout-capable), PyYAML |
-| LLM | Groq (`llama-3.3-70b-versatile`) or Google Gemini via one dispatcher; labelled demo mode without a key |
+| LLM | Groq (`openai/gpt-oss-120b`) or Google Gemini via one dispatcher; labelled demo mode without a key |
 | Frontend | React 18 + Vite + TypeScript + Tailwind, Monaco Editor (inline markers), Recharts |
 | Deployment | Docker (HF Spaces on :7860) or `docker-compose.prod.yml` (Postgres + Redis + backend + worker + nginx-frontend) |
 

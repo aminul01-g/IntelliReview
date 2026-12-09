@@ -54,6 +54,7 @@ from backend.api.schemas import (
     CustomRuleResponse,
     FeedbackCreate,
     GateEvaluateRequest,
+    GitHistoryRequest,
     HypothesizeFixRequest,
     HypothesizeFixResponse,
     Issue,
@@ -84,6 +85,7 @@ from backend.repo_intel.crossfile_taint import verify_crossfile_findings
 from backend.repo_intel.diff_intel import analyze_diff
 from backend.repo_intel.explorer import explore_repository
 from backend.repo_intel.gate import evaluate_gate
+from backend.repo_intel.git_history import analyze_git_history
 from backend.repo_intel.test_suggest import suggest_tests
 
 logger = logging.getLogger(__name__)
@@ -1043,6 +1045,21 @@ async def explore_repo_snapshot(request: Request, data: RepoExploreRequest, curr
     """Lexical symbol/file search, per-file outline and import neighbours."""
     try:
         return explore_repository(_repo_files(data.files), query=data.query, path=data.path, limit=data.limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/repo-intel/git-history")
+@limiter.limit(ANALYSIS_RATE_LIMIT)
+async def repo_git_history(request: Request, data: GitHistoryRequest, current_user: User = Depends(get_current_user)):
+    """Churn hotspots/author concentration from pasted ``git log`` text.
+
+    Descriptive only (most-changed files), never a defect prediction.
+    Optional snapshot files only annotate ``inSnapshot``; contents are
+    not inspected here."""
+    try:
+        snapshot_paths = [item.path for item in data.files] if data.files else None
+        return analyze_git_history(data.log, snapshot_paths)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

@@ -271,6 +271,13 @@ class CrossfileVerifyRequest(BaseModel):
     path: str = Field(..., min_length=1, max_length=300)
 
 
+class GitHistoryRequest(BaseModel):
+    # Pasted `git log --numstat` machine-format text (see git_history.py).
+    # Text only: no archives are accepted or extracted anywhere in this API.
+    log: str = Field(..., min_length=1, max_length=1_000_000)
+    files: list[RepoFile] = Field(default_factory=list, max_length=60)
+
+
 class RepoSnapshotCreate(BaseModel):
     files: list[RepoFile] = Field(..., min_length=1, max_length=60)
     changed_paths: list[str] = Field(default_factory=list, max_length=200)

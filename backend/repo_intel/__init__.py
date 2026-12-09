@@ -12,6 +12,7 @@ from .debt import DebtReport, FileMetrics, analyze_debt
 from .diff_intel import FileDiff, Hunk, ParsedDiff, analyze_diff, parse_unified_diff
 from .explorer import Symbol, explore_repository, extract_symbols, tokenize
 from .gate import DEFAULT_THRESHOLDS, evaluate_gate
+from .git_history import MAX_GIT_LOG_BYTES, MAX_GIT_LOG_COMMITS, analyze_git_history
 from .graph import DependencyGraph, SourceFile, build_graph, normalize_repo_path
 from .impact import ImpactReport, analyze_impact, is_test_path
 from .service import MAX_FILES, MAX_TOTAL_BYTES, RepositoryReport, analyze_repository
@@ -20,6 +21,8 @@ from .test_suggest import suggest_tests
 __all__ = [
     "DEFAULT_THRESHOLDS",
     "MAX_FILES",
+    "MAX_GIT_LOG_BYTES",
+    "MAX_GIT_LOG_COMMITS",
     "MAX_TOTAL_BYTES",
     "ArchitectureFinding",
     "DebtReport",
@@ -35,6 +38,7 @@ __all__ = [
     "analyze_architecture",
     "analyze_debt",
     "analyze_diff",
+    "analyze_git_history",
     "analyze_impact",
     "analyze_repository",
     "build_graph",

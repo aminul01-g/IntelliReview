@@ -55,7 +55,7 @@ interface SymbolHit {
 interface DiffFinding { type: string; severity: string; line: number; message: string; verification?: { status: string; method?: string } }
 interface XfileFinding {
   type: string; severity: string; line: number; message: string;
-  verification?: { status: string; method?: string; explanation?: string; evidence_chain?: string[] };
+  verification?: { status: string; method?: string; explanation?: string; evidence_chain?: string[]; evidence_strength?: string };
 }
 interface DiffResponse {
   verdict: 'block' | 'warn' | 'pass'; reasons: string[];
@@ -74,6 +74,22 @@ interface SuggestResponse {
   path: string; suggestedFilename: string; generatedCode: string;
   suggestions: { symbol: string; kind: string; line: number; rationale: string }[]; notes: string[];
 }
+interface GitHotspot {
+  path: string; commits: number; additions: number; deletions: number; churn: number;
+  binaryTouches: number; authors: string[]; authorCount: number;
+  firstTouchedAt: string | null; lastTouchedAt: string | null; inSnapshot: boolean | null;
+}
+interface GitHistoryResponse {
+  summary: {
+    commits: number; filesTouched: number; additions: number; deletions: number; churn: number;
+    authors: number; firstCommitAt: string | null; lastCommitAt: string | null; binaryTouches: number;
+    snapshotProvided: boolean; snapshotFilesPresent: number | null;
+  };
+  hotspots: GitHotspot[];
+  authors: { name: string; email: string; commits: number; churn: number; filesTouched: number; commitSharePercent: number }[];
+  concentration: { topAuthorCommitSharePercent: number; topFiveFilesChurnSharePercent: number; singleAuthorFiles: number };
+  skippedPaths: { path: string; reason: string }[];
+}
 
 const SAMPLE_DIFF = `diff --git a/app/core/config.py b/app/core/config.py
 --- a/app/core/config.py
@@ -81,6 +97,16 @@ const SAMPLE_DIFF = `diff --git a/app/core/config.py b/app/core/config.py
 @@ -1 +1,2 @@
  SECRET = "demo"
 +api_key = "sk-live-9f8e7d6c5b4a39281706"`;
+
+const SAMPLE_GIT_LOG = [
+  'COMMIT\taaaa1111\tAda Lovelace\tada@example.com\t2026-01-05T10:00:00+01:00\tadd matcher',
+  '',
+  '12\t3\tapp/services/matcher.py',
+  'COMMIT\tbbbb2222\tGrace Hopper\tgrace@example.com\t2026-02-03T08:00:00+01:00\ttune ranking',
+  '',
+  '4\t1\tapp/services/matcher.py',
+  '2\t0\tapp/ml.py',
+].join('\n');
 
 const verdictStyles: Record<string, string> = {
   block: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-900',
@@ -119,6 +145,8 @@ const RepoIntelligence: React.FC = () => {
   const [neighbors, setNeighbors] = useState<{ path: string; imports: string[]; importedBy: string[] } | null>(null);
   const [diffText, setDiffText] = useState('');
   const [diffResult, setDiffResult] = useState<DiffResponse | null>(null);
+  const [gitLogText, setGitLogText] = useState('');
+  const [gitHistoryResult, setGitHistoryResult] = useState<GitHistoryResponse | null>(null);
   const [xfilePath, setXfilePath] = useState('');
   const [xfileFindings, setXfileFindings] = useState<XfileFinding[] | null>(null);
   const [suggestPath, setSuggestPath] = useState('');
@@ -161,6 +189,11 @@ const RepoIntelligence: React.FC = () => {
   const runDiffReview = () => { void sectionCall('diff', async () => {
     const { data } = await api.post<DiffResponse>('/repo-intel/diff-review', { files, diff: diffText });
     setDiffResult(data);
+  }); };
+
+  const runGitHistory = () => { void sectionCall('git-history', async () => {
+    const { data } = await api.post<GitHistoryResponse>('/repo-intel/git-history', { files, log: gitLogText });
+    setGitHistoryResult(data);
   }); };
 
   const runXfile = () => { void sectionCall('xfile', async () => {
@@ -563,6 +596,83 @@ const RepoIntelligence: React.FC = () => {
         )}
       </section>
 
+      {/* Git-history churn (pasted git log text) */}
+      <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="font-semibold flex items-center gap-2"><History size={17} /> Git-history churn</h2>
+          <button onClick={() => setGitLogText(SAMPLE_GIT_LOG)} className="px-3 py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+            Load sample log
+          </button>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Paste output from <span className="font-mono">git log --numstat --pretty=format:'COMMIT%x09%H%x09%an%x09%ae%x09%aI%x09%s' -n 500</span>.
+          Text only — no archive is extracted or executed. Results are descriptive churn (most-changed files
+          and author concentration), <strong>not</strong> defect prediction.
+        </p>
+        <textarea value={gitLogText} onChange={(e) => setGitLogText(e.target.value)} rows={6}
+          placeholder="COMMIT&#9;<sha>&#9;<author>&#9;<email>&#9;<date>&#9;<subject>&#10;12&#9;3&#9;app/example.py"
+          className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-xs font-mono" />
+        <button onClick={runGitHistory} disabled={!gitLogText.trim() || sectionBusy === 'git-history'}
+          className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 hover:opacity-90">
+          {sectionBusy === 'git-history' ? <Loader2 size={15} className="animate-spin" /> : <History size={15} />} Analyse git log
+        </button>
+        {gitHistoryResult && (
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              {gitHistoryResult.summary.commits} commit(s) · {gitHistoryResult.summary.filesTouched} file(s) touched ·{' '}
+              +{gitHistoryResult.summary.additions} / −{gitHistoryResult.summary.deletions} lines ·{' '}
+              {gitHistoryResult.summary.authors} author(s)
+              {gitHistoryResult.summary.snapshotProvided && gitHistoryResult.summary.snapshotFilesPresent != null
+                ? ` · ${gitHistoryResult.summary.snapshotFilesPresent} hotspot(s) present in the snapshot above`
+                : ''}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Top author wrote {gitHistoryResult.concentration.topAuthorCommitSharePercent}% of commits · top 5 files account for{' '}
+              {gitHistoryResult.concentration.topFiveFilesChurnSharePercent}% of churn ·{' '}
+              {gitHistoryResult.concentration.singleAuthorFiles} file(s) touched by a single author.
+            </p>
+            {gitHistoryResult.hotspots.length === 0 ? (
+              <p className="text-sm text-slate-500 dark:text-slate-400">No file changes were parsed from this log (merge-only or empty commits).</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                      <th className="py-2 pr-3">File (most churned first)</th><th className="py-2 pr-3">Commits</th>
+                      <th className="py-2 pr-3">Churn (+/−)</th><th className="py-2 pr-3">Authors</th><th className="py-2">Last touched</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {gitHistoryResult.hotspots.slice(0, 10).map((hotspot) => (
+                      <tr key={hotspot.path} className="border-b border-slate-100 dark:border-slate-800/60 last:border-0">
+                        <td className="py-2 pr-3 font-mono text-xs truncate max-w-64">{hotspot.path}{hotspot.inSnapshot === false ? <span className="text-slate-400"> (not in snapshot)</span> : null}</td>
+                        <td className="py-2 pr-3">{hotspot.commits}</td>
+                        <td className="py-2 pr-3">{hotspot.churn} (+{hotspot.additions}/−{hotspot.deletions})</td>
+                        <td className="py-2 pr-3">{hotspot.authorCount}</td>
+                        <td className="py-2 text-xs">{hotspot.lastTouchedAt ? hotspot.lastTouchedAt.slice(0, 10) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {gitHistoryResult.skippedPaths.length > 0 && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">Skipped invalid log paths: {gitHistoryResult.skippedPaths.map((s) => s.path).join(', ')}</p>
+            )}
+            {gitHistoryResult.authors.length > 0 && (
+              <details className="text-xs text-slate-500">
+                <summary className="cursor-pointer">Authors ({gitHistoryResult.authors.length})</summary>
+                <div className="mt-2 space-y-1">
+                  {gitHistoryResult.authors.map((author) => (
+                    <p key={`${author.email}:${author.name}`}>{author.name} &lt;{author.email}&gt; — {author.commits} commit(s), churn {author.churn}, {author.filesTouched} file(s)</p>
+                  ))}
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* Cross-file flow check */}
       <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-5 space-y-3">
         <h2 className="font-semibold flex items-center gap-2"><GitBranch size={17} /> Cross-file flow check</h2>
@@ -595,6 +705,9 @@ const RepoIntelligence: React.FC = () => {
                   )}
                   {finding.verification && finding.verification.method !== 'crossfile-taint' && (
                     <span className="text-slate-400"> · {finding.verification.status}</span>
+                  )}
+                  {finding.verification?.evidence_strength && (
+                    <span className="text-slate-400"> · evidence: {finding.verification.evidence_strength}</span>
                   )}
                 </p>
                 {finding.verification?.explanation && (

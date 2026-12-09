@@ -1,0 +1,17 @@
+title = "IntelliReview gitleaks allowlist"
+
+# Intentional fake secrets used as scanner fixtures and samples:
+# - evaluation/cases/hardcoded_secret.py is a labelled CWE-798 eval case
+# - backend/tests/* use dummy keys to exercise secret handling paths
+# - frontend/src/pages/RepoIntelligence.tsx SAMPLE_DIFF embeds the same
+#   fake sample secret so diff review can demonstrate CWE-798 detection
+# These exact non-real values are allowlisted. Any real credential must
+# never be committed; this file must not grow to cover real secrets.
+
+[allowlist]
+description = "Verified fake fixture secrets in tests/eval corpus/frontend sample only"
+regexes = [
+  '''sk-live-9f8e7d6c5b4a39281706''',
+  '''valid-key-123''',
+  '''9f2c1d7e4b8a4c6f9d0e1a2b3c4d5e6f''',
+]
